@@ -9,6 +9,7 @@ from src.agents.hardware_agent import run_hardware_agent
 from src.agents.intelligence_agent import run_intelligence_agent
 from src.agents.reflection_agent import run_reflection_agent
 from src.agents.sds_author_agent import run_sds_author_agent
+from src.core.boiling import check_boiling
 from src.core.constants import BOILING_POINTS_CELSIUS, CAS_TO_NAME
 from src.core.logger import logger
 from src.core.models import (
@@ -319,23 +320,30 @@ async def run_supervisor(
 
     # =========================================================================
     # WORKFLOW STAGE 3: SAFETY VERDICT SYNTHESIS (FAIL-CLOSED LOGIC)
-    # 1. Detects physical boiling hazards (target temperature >= component boiling point).
+    # 1. Detects physical boiling hazards (see src/core/boiling.py).
     # 2. Aggregates all chemical and hardware flags.
     # 3. Applies fail-closed tri-state verdict policy:
     #      - REJECTED: Any NON_COMPLIANT chemical, UNSAFE hardware, or boiling hazard.
-    #      - REVIEW_REQUIRED: Missing hardware, UNKNOWN chemical, or unit mismatch.
+    #      - REVIEW_REQUIRED: Missing hardware, UNKNOWN chemical, unit mismatch, or vapour from a weak solution.
     #      - APPROVED: All chemicals compliant and hardware thermally verified safe.
     # =========================================================================
+    boiling_points = dict(BOILING_POINTS_CELSIUS)
+    for c in state.chemicals:
+        name = c.name.lower().strip()
+        if name not in boiling_points:
+            bp = (get_osha_limits(f"{c.name}_{region}") or {}).get("boiling_point")
+            if bp is not None:
+                boiling_points[name] = bp
+
     boiling_hazards = []
+    vapour_reviews = []
     for hw in state.hardware:
         target_temp = hw.target_temperature_celsius
         if target_temp is not None:
-            for c in state.chemicals:
-                bp = BOILING_POINTS_CELSIUS.get(c.name.lower())
-                if bp is None:
-                    bp = (get_osha_limits(f"{c.name}_{region}") or {}).get("boiling_point")
-                if bp is not None and target_temp >= bp:
-                    boiling_hazards.append(f"{c.name} boils at {bp}°C and would be heated to {target_temp}°C in {hw.name}")
+            hazards, reviews = check_boiling(state.chemicals, target_temp, boiling_points)
+            boiling_hazards += [f"{text} in {hw.name}" for _, text in hazards]
+            vapour_reviews += [f"{text} ({hw.name})" for _, text in reviews]
+    boundary_warnings = boundary_warnings + vapour_reviews
 
     missing_hardware = len(state.hardware) == 0
 
@@ -348,7 +356,7 @@ async def run_supervisor(
 
     if (UNSAFE_STATUSES & all_statuses) or boiling_hazards:
         state.overall_status = "REJECTED"
-    elif (REVIEW_STATUSES & all_statuses) or missing_hardware:
+    elif (REVIEW_STATUSES & all_statuses) or missing_hardware or vapour_reviews:
         state.overall_status = "REVIEW_REQUIRED"
     else:
         state.overall_status = "APPROVED"
@@ -368,6 +376,7 @@ async def run_supervisor(
         [f"{f.equipment_name}: its temperature rating could not be checked" for f in state.hardware_flags if f.status == "REVIEW_REQUIRED" and f.target_temperature_celsius is not None] +
         [f"{f.equipment_name}: no temperature was given" for f in state.hardware_flags if f.target_temperature_celsius is None] +
         boiling_hazards +
+        vapour_reviews +
         findings["concerns"]
     )
 

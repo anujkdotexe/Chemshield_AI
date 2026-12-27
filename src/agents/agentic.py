@@ -18,6 +18,7 @@ import time
 from src.agents.chemical_agent import check_single_chemical, is_air_level
 from src.agents.hardware_agent import run_hardware_agent
 from src.agents.intelligence_agent import run_intelligence_agent
+from src.core.boiling import check_boiling
 from src.core.constants import BOILING_POINTS_CELSIUS
 from src.core.logger import logger
 from src.core.models import ExtractedChemical, ExtractedHardware
@@ -112,11 +113,14 @@ class _Investigation:
         probe = await self._equipment(ExtractedHardware(name=str(name), target_temperature_celsius=float(temperature_c)))
         flag = probe.hardware_flags[0]
         # A container rated for the heat is no fix if its contents would boil.
-        boils = [c.name for c in self.state.chemicals
-                 if BOILING_POINTS_CELSIUS.get(c.name.lower(), float("inf")) <= float(temperature_c)]
+        hazards, reviews = check_boiling(self.state.chemicals, float(temperature_c), BOILING_POINTS_CELSIUS)
+        boils = [name for name, _ in hazards]
         if boils:
             return (f"What-if only: {flag.equipment_name} at {temperature_c}C: container {flag.status}, "
                     f"but {', '.join(boils)} would boil. Try a lower temperature.")
+        if reviews:
+            return (f"What-if only: {flag.equipment_name} at {temperature_c}C: container {flag.status}, "
+                    f"but needs review. {' '.join(text + '.' for _, text in reviews)}")
         if flag.status == "SAFE":
             self.verified.append(f"Heat to {temperature_c:g}°C in a {flag.equipment_name} "
                                  f"(rated to {flag.max_safe_temperature_celsius:g}°C)")

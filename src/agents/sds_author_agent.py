@@ -5,6 +5,7 @@ import time
 
 from jinja2 import Template
 
+from src.core.boiling import check_boiling
 from src.core.constants import (
     BOILING_POINTS_CELSIUS,
     CAS_TO_NAME,
@@ -141,25 +142,23 @@ def _build_exposure_limits_str(chem_names: list[str]) -> str:
     return "\n".join(lines) if lines else "No regulated hazardous chemical components in database."
 
 
-def _build_thermal_warnings(chem_names: list[str], hardware: list) -> str:
+def _build_thermal_warnings(chemicals: list, hardware: list) -> str:
     """
     Build storage/handling thermal warnings from actual formulation data.
     """
+    boiling_points = {
+        name: p["boiling_point_c"] for name, p in PHYSICAL_PROPERTIES.items()
+        if p.get("boiling_point_c") is not None and name != "water"
+    } | BOILING_POINTS_CELSIUS
     warnings = []
     for h in hardware:
-        if h.target_temperature_celsius is not None:
-            target_t = h.target_temperature_celsius
-            for c_name in chem_names:
-                c_low = c_name.lower().strip()
-                bp = BOILING_POINTS_CELSIUS.get(c_low)
-                if bp is None:
-                    p = PHYSICAL_PROPERTIES.get(c_low, {})
-                    bp = p.get("boiling_point_c")
-                if bp is not None and target_t >= bp:
-                    warnings.append(
-                        f"HEAT WARNING: {target_t}°C is at or above the boiling point of {c_name.title()} ({bp}°C). "
-                        f"This builds vapour and pressure. Stay below {bp - 10:.0f}°C or use a closed condensing system."
-                    )
+        target_t = h.target_temperature_celsius
+        if target_t is None:
+            continue
+        hazards, reviews = check_boiling(chemicals, target_t, boiling_points)
+        warnings += [f"HEAT WARNING: {text}. This builds vapour and pressure. Lower the temperature "
+                     f"or use a closed condensing system." for _, text in hazards]
+        warnings += [f"VAPOUR WARNING: {text}." for _, text in reviews]
     if warnings:
         return "\n".join(warnings)
     return "Store tightly closed in a cool, dry, ventilated place, away from heat and direct sunlight."
@@ -370,7 +369,7 @@ async def run_sds_author_agent(state: AgentState) -> AgentState:
     ingredients_sec3_str = "; ".join(ingredient_cas_list) if ingredient_cas_list else "None specified"
 
     # Section 7: Dynamically computed storage/handling thermal warnings
-    storage_warning_str = _build_thermal_warnings(chem_names, state.hardware)
+    storage_warning_str = _build_thermal_warnings(state.chemicals, state.hardware)
 
     # Section 8: Dynamically computed exposure limits for actual chemicals only
     exposure_limits_str = _build_exposure_limits_str(chem_names)
