@@ -2,6 +2,7 @@
 
 import asyncio
 import unittest
+import unittest.mock
 from unittest.mock import AsyncMock, patch
 
 from fastapi.testclient import TestClient
@@ -30,6 +31,16 @@ class TestPublicDemo(unittest.TestCase):
             self.assertEqual(self._chat(ip="2.2.2.2").status_code, 200)
             with patch.object(limits, "PER_DAY", limits._day["count"]):
                 self.assertEqual(self._chat(ip="3.3.3.3").status_code, 429)
+
+    def test_shared_limits_when_redis_is_configured(self):
+        env = {"KV_REST_API_URL": "https://redis.invalid", "KV_REST_API_TOKEN": "t"}
+        with patch.dict("os.environ", env), patch.object(server, "copilot_chat", AsyncMock(return_value={"response": "ok"})):
+            for counts, code in (((1, 1), 200), ((limits.PER_MINUTE + 1, 2), 429), ((1, limits.PER_DAY + 1), 429)):
+                reply = unittest.mock.Mock(json=lambda c=counts: [{"result": c[0]}, {}, {"result": c[1]}, {}])
+                with patch.object(limits.httpx, "post", return_value=reply):
+                    self.assertEqual(self._chat().status_code, code)
+            with patch.object(limits.httpx, "post", side_effect=OSError):
+                self.assertEqual(self._chat().status_code, 200)
 
     def test_errors_do_not_expose_internals(self):
         with patch.object(server, "copilot_chat", AsyncMock(side_effect=RuntimeError("secret-detail"))):
