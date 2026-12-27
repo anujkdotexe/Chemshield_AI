@@ -703,7 +703,7 @@ async def run_sds_author_agent(state: AgentState) -> AgentState:
     duration = int((time.time() - start_time) * 1000)
     state.add_trace(
         agent="SDSAuthoringAgent",
-        action="GHS 16-Section Synthesis & HTML Render",
+        action="Write the data sheet",
         observation=f"Generated SDS Document with {len(sds_doc.sections)} sections. Signal Word: {signal_word}",
         duration_ms=duration,
         status="success"

@@ -463,7 +463,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const langEl = document.getElementById('select-language');
     [cardRunBtn, globalRunBtn, regionEl, langEl].filter(Boolean).forEach(b => { b.disabled = running; });
     if (running) {
-      if (cardRunLabel) cardRunLabel.textContent = (intent === 'sds' || intent === 'full' ? 'Authoring 16 Section GHS SDS...' : 'Running Compliance Audit...');
+      if (cardRunLabel) cardRunLabel.textContent = (intent === 'sds' || intent === 'full' ? 'Writing the data sheet...' : 'Checking...');
       if (runStatusChip) {
         runStatusChip.textContent = 'Running';
         runStatusChip.className = 'status-chip chip-PARTIAL loading-pulse';
@@ -472,7 +472,7 @@ document.addEventListener('DOMContentLoaded', () => {
       resetTracker(intent);
       setStepStatus(stepExtract, badgeExtract, 'running', 'Active');
     } else {
-      if (cardRunLabel) cardRunLabel.textContent = 'Run Compliance Audit';
+      if (cardRunLabel) cardRunLabel.textContent = 'Check safety';
       if (runStatusChip) {
         runStatusChip.className = 'status-chip chip-NEUTRAL';
         runStatusChip.textContent = 'Ready';
@@ -619,20 +619,19 @@ document.addEventListener('DOMContentLoaded', () => {
   // ── Clear results ─────────────────────────────────────────────────────────
   function clearAllResults(intent = 'audit') {
     if (intent === 'audit') {
-      metricsGrid.classList.add('hidden');
       verdictBanner.classList.add('hidden');
       verdictBanner.innerHTML = '';
-      summaryText.textContent = 'Running compliance check...';
-      flagsContainer.innerHTML = '<div class="empty-state">Evaluating chemicals and hardware...</div>';
+      summaryText.textContent = 'Checking...';
+      flagsContainer.innerHTML = '<div class="empty-state">Checking each item...</div>';
       sdsHtmlWrapper.innerHTML = '<p class="empty-state" style="text-align:center; padding:32px;">Evaluating formulation... Authoring 16 section GHS Safety Data Sheet.</p>';
-      traceList.innerHTML = '<div class="empty-state">Collecting trace data...</div>';
+      traceList.innerHTML = '<div class="empty-state">Working...</div>';
 
       [mvLatency, mvRag, mvTools, mvReflect, sdsMvSections, sdsMvReflect,
        sdsMvIters, traceMvSteps, traceMvAgents, traceMvSuccess, traceMvAvg]
         .forEach(el => { if (el) el.textContent = '--'; });
     } else {
       // Generating SDS on demand: update SDS viewer placeholder, keep existing audit report intact
-      sdsHtmlWrapper.innerHTML = '<p class="empty-state">Generating 16 section GHS SDS document...</p>';
+      sdsHtmlWrapper.innerHTML = '<p class="empty-state">Writing the data sheet...</p>';
     }
   }
 
@@ -649,23 +648,17 @@ document.addEventListener('DOMContentLoaded', () => {
     updateContextBanner();
 
     // ── Metric scorecards
-    metricsGrid.classList.remove('hidden');
-    metricsGrid.classList.add('fade-in');
-    mvLatency.textContent = `${m.total_latency.toFixed(2)}s`;
-    mvRag.textContent     = `${(m.rag_context_relevancy * 100).toFixed(0)}%`;
-    mvTools.textContent   = `${(m.agent_tool_call_success_rate * 100).toFixed(0)}%`;
-    mvReflect.textContent = `${result.reflection_iterations}x`;
 
     // ── Verdict banner
     const labels = {
-      APPROVED:        'APPROVED: Safe for Lab Use',
-      REJECTED:        'REJECTED: Hazardous Violation',
-      REVIEW_REQUIRED: 'REVIEW REQUIRED: Expert Manual Review Required',
+      APPROVED:        'Approved',
+      REJECTED:        'Rejected',
+      REVIEW_REQUIRED: 'Needs expert review',
     };
     verdictBanner.className = `verdict-banner ${status} fade-in`;
     verdictBanner.innerHTML = `
       <span>${esc(labels[status] || status)}</span>
-      <span class="status-chip chip-${status}">${esc(status)}</span>
+      <span class="status-chip chip-${status}">${esc(status.replace(/_/g, ' '))}</span>
     `;
     verdictBanner.classList.remove('hidden');
 
@@ -758,16 +751,13 @@ document.addEventListener('DOMContentLoaded', () => {
       ? result.sds_document.sections.length
       : '--';
 
-    sdsMvSections.textContent = sdsSections;
-    sdsMvReflect.textContent  = result.reflection_passed ? 'Pass' : 'Warning';
-    sdsMvIters.textContent    = `${result.reflection_iterations}x`;
 
     // ── Trace
     const trace = result.trace || [];
     traceList.innerHTML = '';
 
     if (!trace.length) {
-      traceList.innerHTML = '<div class="empty-state">No trace steps recorded.</div>';
+      traceList.innerHTML = '<div class="empty-state">No steps recorded.</div>';
     } else {
       trace.forEach(step => {
         const dotClass  = step.status === 'success' ? 'success'
@@ -777,7 +767,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         : step.status === 'warning' ? 'chip-PARTIAL'
                         : 'chip-REJECTED';
         const sourceTag = step.action_source === 'guardrail_override'
-          ? '<span class="trace-guardrail-badge" title="Safety guardrail enforced this step: the AI would have skipped it">Guardrail</span>'
+          ? ''
           : '';
         const row = document.createElement('div');
         row.className = 'trace-row fade-in';
@@ -799,14 +789,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const totalMs       = trace.reduce((a, s) => a + s.duration_ms, 0);
     const avgMs         = trace.length ? Math.round(totalMs / trace.length) : 0;
 
-    traceMvSteps.textContent   = trace.length;
-    traceMvAgents.textContent  = uniqueAgents;
-    traceMvSuccess.textContent = trace.length ? `${Math.round(successCount / trace.length * 100)}%` : '--';
-    traceMvAvg.textContent     = trace.length ? `${avgMs}ms` : '--';
 
     // Update nav chip
     runStatusChip.className   = `status-chip chip-${status}`;
-    runStatusChip.textContent = status;
+    runStatusChip.textContent = status.replace(/_/g, ' ');
   }
 
   // ── Build a single flag row ────────────────────────────────────────────────
@@ -814,7 +800,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const row = document.createElement('div');
     row.className = 'flag-row';
     const sourceHtml = sourceBadge
-      ? `<span class="flag-source-badge" title="Regulatory data retrieved from: ${esc(sourceBadge)}">${esc(sourceBadge)}</span>`
+      ? ''
       : '';
     const citationHtml = citation
       ? `<div class="flag-citation" title="${esc(citation)}">${esc(citation.length > 80 ? citation.slice(0, 77) + '...' : citation)}</div>`
@@ -830,7 +816,7 @@ document.addEventListener('DOMContentLoaded', () => {
       </div>
       <div class="flag-row-right">
         ${sourceHtml}
-        <span class="flag-conc" title="Detected concentration in your formulation">${esc(concValue)}</span>
+        <span class="flag-conc">${esc(concValue)}</span>
         <span class="status-chip chip-${chipClass}">${esc(chipLabel)}</span>
       </div>
     `;

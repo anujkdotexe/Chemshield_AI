@@ -233,8 +233,8 @@ async def run_supervisor(
         logger.error("[Supervisor] Entity extraction failed or produced no entities. Cannot produce a reliable verdict.")
         state.add_trace(
             agent="Supervisor",
-            action="Input Intent Parsing & Entity Extraction",
-            observation="Extraction failed or found no chemical/hardware entities. Pipeline terminated early.",
+            action="Read your note",
+            observation="No chemicals or equipment found.",
             duration_ms=int((time.time() - start_time) * 1000),
             status="error"
         )
@@ -248,7 +248,7 @@ async def run_supervisor(
             chemical_flags=[],
             hardware_flags=[],
             overall_approval_status="REVIEW_REQUIRED",
-            summary="Entity extraction failed or found no chemical/hardware entities. Expert manual review required.",
+            summary="No chemicals or equipment were found. Add names, amounts or containers, or ask an expert to check.",
             metrics=empty_metrics,
             correction_notes=[],
             boundary_warnings=["No entities extracted from user input."],
@@ -287,8 +287,8 @@ async def run_supervisor(
 
     state.add_trace(
         agent="Supervisor",
-        action="Input Intent Parsing & Entity Extraction",
-        observation=f"Extracted {len(state.chemicals)} chemicals and {len(state.hardware)} hardware items.",
+        action="Read your note",
+        observation=f"Found {len(state.chemicals)} chemicals and {len(state.hardware)} pieces of equipment.",
         duration_ms=int((time.time() - start_time) * 1000),
         status="success"
     )
@@ -306,13 +306,13 @@ async def run_supervisor(
     audited = {f.chemical_name.lower() for f in state.chemical_flags}
     if state.chemicals and any(c.name.lower() not in audited for c in state.chemicals):
         await run_chemical_agent(state)
-        state.add_trace(agent="Supervisor", action="Safety Guardrail (Chemical Check)",
+        state.add_trace(agent="Supervisor", action="Extra chemical check",
                         observation="Ran the checks the agent had not completed.",
                         status="warning", action_source="guardrail_override")
     checked = {f.equipment_name.lower() for f in state.hardware_flags}
     if state.hardware and any(h.name.lower() not in checked for h in state.hardware):
         await run_hardware_agent(state)
-        state.add_trace(agent="Supervisor", action="Safety Guardrail (Hardware Check)",
+        state.add_trace(agent="Supervisor", action="Extra equipment check",
                         observation="Ran the checks the agent had not completed.",
                         status="warning", action_source="guardrail_override")
     if any(c.name.lower().strip() not in state.pubchem_data for c in state.chemicals):

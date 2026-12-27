@@ -212,7 +212,7 @@ async def run_hardware_agent(state: AgentState) -> AgentState:
     if not state.hardware:
         state.add_trace(
             agent="HardwareComplianceAgent",
-            action="Hardware Thermal Audit",
+            action="Check equipment",
             observation="No hardware equipment specified in user input.",
             duration_ms=int((time.time() - start_time) * 1000),
             status="success"

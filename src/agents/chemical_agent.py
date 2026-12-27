@@ -485,7 +485,7 @@ async def run_chemical_agent(state: AgentState) -> AgentState:
     if not state.chemicals:
         state.add_trace(
             agent="ChemicalComplianceAgent",
-            action="Chemical Safety Audit",
+            action="Check chemicals",
             observation="No chemicals found in user input.",
             duration_ms=int((time.time() - start_time) * 1000),
             status="success"

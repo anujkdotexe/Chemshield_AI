@@ -60,7 +60,7 @@ async def run_reflection_agent(state: AgentState) -> AgentState:
         state.reflection_notes.append("No SDS document generated to audit.")
         state.add_trace(
             agent="ReflectionAgent",
-            action="GHS Quality & Guardrail Audit",
+            action="Proofread the data sheet",
             observation="Audit failed: SDS Document missing.",
             duration_ms=int((time.time() - start_time) * 1000),
             status="error"
@@ -243,7 +243,7 @@ async def run_reflection_agent(state: AgentState) -> AgentState:
     logger.info(f"[ReflectionAgent] Audit complete: {status_str}")
     state.add_trace(
         agent="ReflectionAgent",
-        action="GHS Compliance & Guardrail Audit (10 checks)",
+        action="Proofread the data sheet",
         observation=f"Reflection audit {status_str}. Notes: {state.reflection_notes}",
         duration_ms=duration,
         status="success" if state.reflection_passed else "warning"

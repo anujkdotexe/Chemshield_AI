@@ -17,7 +17,7 @@ async def run_intelligence_agent(state: AgentState) -> AgentState:
     if not state.chemicals:
         state.add_trace(
             agent="IntelligenceAgent",
-            action="PubChem & GHS Data Fetch",
+            action="Look up chemical data",
             observation="No chemicals to query in state.",
             duration_ms=int((time.time() - start_time) * 1000),
             status="success"
@@ -41,7 +41,7 @@ async def run_intelligence_agent(state: AgentState) -> AgentState:
     state.add_trace(
         agent="IntelligenceAgent",
         action=f"PubChem REST API Query ({len(chem_names)} chemicals)",
-        observation=f"Retrieved PubChem data. Found CIDs: {found_cids}",
+        observation=f"Found PubChem records: {found_cids}",
         duration_ms=duration,
         status="success"
     )
