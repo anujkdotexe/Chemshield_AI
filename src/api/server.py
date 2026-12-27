@@ -29,6 +29,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from src.agents.supervisor import run_supervisor
+from src.api.a2a_routes import router as a2a_router
 from src.api.limits import enforce_usage_limit
 from src.core.copilot import copilot_chat
 from src.core.logger import logger
@@ -45,6 +46,8 @@ app = FastAPI(
     redoc_url="/redoc" if _DOCS_ON else None,
     openapi_url="/openapi.json" if _DOCS_ON else None,
 )
+
+app.include_router(a2a_router)
 
 ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", "http://localhost:7860,http://127.0.0.1:7860").split(",")
 app.add_middleware(

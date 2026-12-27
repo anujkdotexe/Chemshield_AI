@@ -10,6 +10,7 @@ to support serializability, OpenAPI spec generation, and LLM JSON-mode parsing.
 """
 
 from enum import Enum
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -204,3 +205,36 @@ class AgentRunResult(BaseModel):
     total_latency_seconds: float = 0.0
 
 
+# --- Agent-to-agent handoff models -------------------------------------------
+
+class GHSProfile(BaseModel):
+    """Hazard profile of one chemical, as passed between agents."""
+    chemical_name: str
+    cid: int | None = None
+    cas_number: str | None = None
+    molecular_formula: str | None = None
+    signal_word: str | None = None
+    pictograms: list[str] = Field(default_factory=list)
+    hazard_statements: list[str] = Field(default_factory=list)
+    precautionary_statements: list[str] = Field(default_factory=list)
+
+
+class DecisionTraceEntry(BaseModel):
+    """One entry in the decision ledger."""
+    timestamp_ms: int
+    agent: str
+    action: str
+    rationale: str
+    inputs: dict[str, Any] = Field(default_factory=dict)
+    outputs: dict[str, Any] = Field(default_factory=dict)
+    guardrail_override: bool = False
+
+
+class CompressedDossier(BaseModel):
+    """Compact summary of an audit for a downstream agent."""
+    formulation_summary: str
+    chemicals_evaluated: list[ChemicalFlag] = Field(default_factory=list)
+    hardware_evaluated: list[HardwareFlag] = Field(default_factory=list)
+    ghs_intelligence: dict[str, GHSProfile] = Field(default_factory=dict)
+    overall_status: str = "PENDING"
+    key_decisions: list[DecisionTraceEntry] = Field(default_factory=list)

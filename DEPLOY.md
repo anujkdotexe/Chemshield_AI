@@ -32,3 +32,14 @@ The `Dockerfile` sets `ENV=production`, which turns off Swagger and ReDoc.
 npx vercel ls chemshield-ai
 npx vercel logs chemshield.anujkdotexe.in
 ```
+
+## Agent-to-agent interface
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/v1/a2a/card` | What the agent can do |
+| `POST /api/v1/a2a/tasks` | Run an audit or SDS task; returns a decision ledger and a short dossier |
+| `POST /api/v1/eval/judge` | Rule-based quality score for a Safety Data Sheet |
+
+`python -m src.evals.runner` runs the regression check over `benchmark_dataset.jsonl`.
+It calls the real models, so it needs API keys and spends quota.
