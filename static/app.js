@@ -647,7 +647,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // ── Summary + Flags
     summaryText.textContent = report.summary;
     // Agent findings (textContent only: this is model output)
-    [['Tested and passed', report.verified_alternatives],
+    [['Single changes that passed their own check', report.verified_alternatives],
      ['Agent suggestions (not verified)', report.agent_recommendations],
      ['Agent concerns', report.agent_concerns]].forEach(([title, items]) => {
       if (!items || !items.length) return;
