@@ -68,7 +68,7 @@ def _clean_section_title(sec_num: int, raw_title: str) -> str:
 def _build_physical_props_str(chem_names: list[str]) -> str:
     """
     Build a physical properties summary string from PHYSICAL_PROPERTIES for the
-    actual chemicals in the formulation — strictly distinguishing component properties
+    actual chemicals in the formulation: strictly distinguishing component properties
     from mixture properties.
     """
     bps = []
@@ -106,7 +106,7 @@ def _build_physical_props_str(chem_names: list[str]) -> str:
 def _build_exposure_limits_str(chem_names: list[str]) -> str:
     """
     Build an exposure limits string for Section 8 from MASTER_CHEMICAL_DATABASE
-    for only the actual chemicals in the formulation — strictly citing exact OSHA standards
+    for only the actual chemicals in the formulation, strictly citing exact OSHA standards
     without inventing unsupported ceilings.
     """
     lines = []
@@ -212,10 +212,10 @@ def _build_expert_sections(
     s1 = (
         f"Product Name: {product_name}\n"
         f"Recommended Use: Laboratory research and chemical formulation synthesis. Strictly restricted to qualified technical personnel. Not for food, drug, or household application.\n"
-        f"Manufacturer / Responsible Party: [DRAFT DOCUMENT — TO BE COMPLETED BY RESPONSIBLE LAB/MANUFACTURER]\n"
+        f"Manufacturer / Responsible Party: [DRAFT DOCUMENT: TO BE COMPLETED BY RESPONSIBLE LAB/MANUFACTURER]\n"
         f"Address: [TO BE COMPLETED BY RESPONSIBLE FACILITY]\n"
         f"Emergency Telephone: CHEMTREC 24-Hour Emergency Response: 1-800-424-9300 (USA/Canada) or +1 703-527-3887 (International) / [TO BE VERIFIED AND COMPLETED BY RESPONSIBLE PARTY]\n"
-        f"Compliance Notice: DRAFT DOCUMENT — AI-GENERATED FOR REVIEW PURPOSES ONLY. NOT AN OFFICIAL SDS. "
+        f"Compliance Notice: DRAFT DOCUMENT, AI-GENERATED FOR REVIEW PURPOSES ONLY. NOT AN OFFICIAL SDS. "
         f"Requires review and certification by a qualified Certified Safety Professional (CSP) or industrial hygienist prior to operational deployment."
     )
 
@@ -237,7 +237,7 @@ def _build_expert_sections(
         f"{ingredients_sec3_str}\n\n"
         f"Authoritative Registry: CAS Registry Numbers verified against PubChem PUG REST API and Master Chemical Regulatory Database. "
         f"Component concentrations are specified as formulation weight/volume percentages. "
-        f"Occupational exposure limits are not listed in this section — refer exclusively to Section 8."
+        f"Occupational exposure limits are not listed in this section, refer exclusively to Section 8."
     )
 
     s4 = (
@@ -348,7 +348,7 @@ def _build_expert_sections(
         f"  - SARA Title III Section 313 (Toxic Chemical Release Inventory): SARA 313 reportable components present: {haz_names_str}.\n"
         f"  - OSHA Specifically Regulated Substances: {statutes_str}.\n"
         f"• US State Regulations:\n"
-        f"  - California Proposition 65: WARNING — Contains chemical(s) known to the State of California to cause cancer and birth defects or other reproductive harm ({haz_names_str}).\n"
+        f"  - California Proposition 65: WARNING, Contains chemical(s) known to the State of California to cause cancer and birth defects or other reproductive harm ({haz_names_str}).\n"
         f"  - State Right-to-Know Acts: Regulated under PA, NJ, MA, and IL hazardous substance registries.\n"
         f"• Note: This AI-generated document is a review draft and does not constitute a legal certification of regulatory compliance."
     )
@@ -358,7 +358,7 @@ def _build_expert_sections(
         f"• NFPA 704 Diamond Hazard Ratings (Estimated): Health: 3 (Severe Hazard), Flammability: 3 (Ignites at ambient temps), Instability: 0 (Stable), Special: None.\n"
         f"• HMIS Rating (Estimated): Health: 3* (Chronic Hazard), Flammability: 3, Physical Hazard: 0, Personal Protection: H (Goggles, Gloves, Apron, Vapor Respirator).\n"
         f"• Revision Date: {today_str} | Document Version: 3.0.0 (OSHA HazCom / GHS Rev. 7 Alignment).\n"
-        f"• Legal & Safety Disclaimer: DRAFT DOCUMENT — AI-GENERATED FOR EXPERT REVIEW PURPOSES ONLY. This Safety Data Sheet has been compiled using automated multi-agent chemical regulatory data retrieval. The information provided is believed to be accurate at the date of compilation but does not constitute an authoritative legal warranty. A qualified Certified Safety Professional (CSP) or industrial hygienist must inspect, validate, and certify this document prior to operational deployment."
+        f"• Legal & Safety Disclaimer: DRAFT DOCUMENT, AI-GENERATED FOR EXPERT REVIEW PURPOSES ONLY. This Safety Data Sheet has been compiled using automated multi-agent chemical regulatory data retrieval. The information provided is believed to be accurate at the date of compilation but does not constitute an authoritative legal warranty. A qualified Certified Safety Professional (CSP) or industrial hygienist must inspect, validate, and certify this document prior to operational deployment."
     )
 
     section_texts = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16]
@@ -425,7 +425,7 @@ async def run_sds_author_agent(state: AgentState) -> AgentState:
     """
     GHS SDS Authoring Agent.
     Synthesizes formulation information and PubChem data into a complete 16-section SDS HTML document.
-    All section content is derived dynamically from the actual formulation — no hardcoded chemical names.
+    All section content is derived dynamically from the actual formulation, no hardcoded chemical names.
     """
     start_time = time.time()
     logger.info("[SDSAuthorAgent] Generating 16-Section GHS Safety Data Sheet...")
@@ -491,7 +491,7 @@ async def run_sds_author_agent(state: AgentState) -> AgentState:
     # Section 9: Dynamically computed physical properties for actual chemicals only
     physical_props_str = _build_physical_props_str(chem_names)
 
-    # Section 14: Transport classification — derived from actual mixture composition
+    # Section 14: Transport classification, derived from actual mixture composition
     t_info = get_mixture_un_transport_info(chem_names)
     transport_str = (
         f"UN Number: {t_info['un_number']}, "
@@ -563,7 +563,7 @@ async def run_sds_author_agent(state: AgentState) -> AgentState:
         target_lang=target_lang,
     )
 
-    # Prompt LLM for structured 16 sections — all context is dynamically derived
+    # Prompt LLM for structured 16 sections, all context is dynamically derived
     prompt = (
         f"Generate an authoritative, {target_region_spec} compliant Safety Data Sheet (SDS) "
         f"for the following chemical formulation.\n"
@@ -584,7 +584,7 @@ async def run_sds_author_agent(state: AgentState) -> AgentState:
         f"  Compliance Audit Flags: {state.chemical_flags}\n"
         f"  Reflection Feedback (corrections): {state.reflection_notes}\n\n"
         "MANDATORY GHS SDS COMPLIANCE RULES:\n"
-        "1. Section 1 MUST begin with: 'DRAFT DOCUMENT — AI-GENERATED FOR REVIEW PURPOSES ONLY. "
+        "1. Section 1 MUST begin with: 'DRAFT DOCUMENT: AI-GENERATED FOR REVIEW PURPOSES ONLY. "
         "NOT AN OFFICIAL SDS. Requires review by a qualified Certified Safety Professional (CSP) before operational use. "
         "Emergency Contact: [TO BE VERIFIED AND COMPLETED BY RESPONSIBLE PARTY].'\n"
         "2. Section 2 MUST list ALL applicable GHS hazard pictograms derived from the GHS Pictograms list above, "
@@ -592,10 +592,10 @@ async def run_sds_author_agent(state: AgentState) -> AgentState:
         "3. Section 3 MUST use ONLY the Ingredients & CAS Numbers provided above. "
         "Do NOT add any other chemicals. Do NOT list exposure limits (PEL, TLV) in Section 3.\n"
         "4. Section 7 MUST include the Storage & Thermal Hazards content provided above.\n"
-        "5. Section 8 MUST list the Exposure Limits provided above verbatim — do NOT invent ceiling limits not in the prompt. "
+        "5. Section 8 MUST list the Exposure Limits provided above verbatim, do NOT invent ceiling limits not in the prompt. "
         "Include qualified PPE guidance.\n"
         "6. Section 9 MUST clearly distinguish component properties from mixture experimental properties.\n"
-        "7. Section 11 MUST include Carcinogen Registry Data for ingredients present — do NOT mention unrelated chemicals.\n"
+        "7. Section 11 MUST include Carcinogen Registry Data for ingredients present, do NOT mention unrelated chemicals.\n"
         "8. Section 13 MUST list RCRA codes ONLY for ingredients present in Section 3.\n"
         "9. Section 14 MUST state mixture transport classification.\n"
         "10. Section 15 MUST cite statutory frameworks with reference to {target_region_spec}.\n"

@@ -1,20 +1,20 @@
 """
-ChemShield AI — Reflection & Guardrail Agent.
+ChemShield AI: Reflection & Guardrail Agent.
 
 Audits the generated 16-section GHS SDS document for compliance, completeness,
 and data integrity. Acts as the final quality gate before the document is delivered.
 
 Checks performed (in order):
-  1. Section count — all 16 GHS sections must be present and non-empty
-  2. CAS hallucination — CAS numbers in Section 3 are validated against PubChem data
+  1. Section count: all 16 GHS sections must be present and non-empty
+  2. CAS hallucination: CAS numbers in Section 3 are validated against PubChem data
      (with fallback to MASTER_CHEMICAL_DATABASE when PubChem is unavailable)
-  3. Section 3 exposure limit leakage — exposure limits belong in Section 8 only
-  4. PPE completeness — Section 8 must reference protective equipment
-  5. UN transport classification — Section 14 must contain UN number or classification
-  6. Statutory regulatory references — Section 15 must cite TSCA, SARA, REACH, or OSHA
-  7. Emergency contact — Section 1 must contain emergency contact and responsible party info
-  8. Physical properties — Section 9 must contain boiling point, flash point, or vapor pressure
-  9. Carcinogen disclosure — if a carcinogen is present, Section 11 must reference IARC or NTP
+  3. Section 3 exposure limit leakage, exposure limits belong in Section 8 only
+  4. PPE completeness: Section 8 must reference protective equipment
+  5. UN transport classification: Section 14 must contain UN number or classification
+  6. Statutory regulatory references: Section 15 must cite TSCA, SARA, REACH, or OSHA
+  7. Emergency contact: Section 1 must contain emergency contact and responsible party info
+  8. Physical properties: Section 9 must contain boiling point, flash point, or vapor pressure
+  9. Carcinogen disclosure: if a carcinogen is present, Section 11 must reference IARC or NTP
 
 Fail behavior: any failed check sets reflection_passed=False and adds a note.
 The supervisor retries SDS authoring up to 2 times, passing notes back as correction context.
@@ -171,7 +171,7 @@ async def run_reflection_agent(state: AgentState) -> AgentState:
 
     # Check 7: Section 1 must contain emergency contact information
     # Verifies the DRAFT disclaimer and responsible party placeholder are present.
-    # Does not validate a specific phone number format — formatting varies by jurisdiction.
+    # Does not validate a specific phone number format, formatting varies by jurisdiction.
     sec1_content = next((s.content for s in sds.sections if s.section_number == 1), "")
     sec1_upper = sec1_content.upper()
     has_emergency_keyword = (
@@ -189,7 +189,7 @@ async def run_reflection_agent(state: AgentState) -> AgentState:
         state.reflection_passed = False
         state.reflection_notes.append(
             "Section 1 (Identification) is missing emergency contact information or responsible party disclaimer. "
-            "Must include an emergency contact reference (e.g., CHEMTREC) and a 'DRAFT — [TO BE COMPLETED BY RESPONSIBLE PARTY]' disclaimer per OSHA HazCom 2012."
+            "Must include an emergency contact reference (e.g., CHEMTREC) and a 'DRAFT: [TO BE COMPLETED BY RESPONSIBLE PARTY]' disclaimer per OSHA HazCom 2012."
         )
 
     # Check 8: Section 9 must contain physical properties relevant to safety
@@ -216,7 +216,7 @@ async def run_reflection_agent(state: AgentState) -> AgentState:
     # Check 10: Chemical Cross-Section Consistency Audit (Section 3 Integrity Guard)
     # Ensures chemicals mentioned in Section 3 (Composition/Ingredients) are limited to
     # the actual formulation components. This prevents hallucinated extra chemicals in the
-    # ingredient list only — other sections legitimately use generic safety language.
+    # ingredient list only: other sections legitimately use generic safety language.
     # Scanning all sections would produce false positives on standard boilerplate text.
     sec3_only = sec3_content.lower()
     unrelated_detected = []

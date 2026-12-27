@@ -1,5 +1,5 @@
 """
-ChemShield AI — Unit & Integration Test Suite.
+ChemShield AI: Unit & Integration Test Suite.
 
 Validates core utility modules, GHS rule engines, multi-tier SQLite caching,
 domain model invariants, and deterministic agent logic in test isolation.
@@ -296,7 +296,7 @@ class TestCASResolution(unittest.TestCase):
 class TestChemicalAgentFailClosed(unittest.IsolatedAsyncioTestCase):
     """
     Test that the chemical agent defaults to fail-closed (REVIEW_REQUIRED / UNKNOWN)
-    when no regulatory data is found — never incorrectly marks as COMPLIANT.
+    when no regulatory data is found, never incorrectly marks as COMPLIANT.
     """
 
     @patch("src.agents.chemical_agent.get_osha_limits", return_value=None)
@@ -307,7 +307,7 @@ class TestChemicalAgentFailClosed(unittest.IsolatedAsyncioTestCase):
     ):
         """
         An unknown chemical with no regulatory data in any tier must return
-        is_compliant=False and status='UNKNOWN' — never COMPLIANT.
+        is_compliant=False and status='UNKNOWN', never COMPLIANT.
         """
         mock_gemini.return_value = {}
         mock_tavily.return_value = {}
@@ -324,7 +324,7 @@ class TestChemicalAgentFailClosed(unittest.IsolatedAsyncioTestCase):
         A cached entry with ppm=None must be treated as a cache miss.
         The agent should proceed to Gemini lookup, not default to COMPLIANT.
         """
-        # Benzene is in MASTER_CHEMICAL_DATABASE — so it will be found there first
+        # Benzene is in MASTER_CHEMICAL_DATABASE: so it will be found there first
         # regardless of the stale cache entry
         from src.agents.chemical_agent import check_single_chemical
         flag, is_relevant = await check_single_chemical("benzene", "5 ppm")
@@ -341,13 +341,13 @@ class TestChemicalAgentFailClosed(unittest.IsolatedAsyncioTestCase):
     ):
         """
         When a chemical is known but its concentration string is missing or empty,
-        the status must be REVIEW_REQUIRED — not COMPLIANT.
+        the status must be REVIEW_REQUIRED: not COMPLIANT.
         """
         mock_gemini.return_value = {"ppm": 1.0, "citation": "Gemini"}
         mock_tavily.return_value = {}
 
         from src.agents.chemical_agent import check_single_chemical
-        # Benzene is in master DB — even with empty concentration, must be REVIEW_REQUIRED
+        # Benzene is in master DB: even with empty concentration, must be REVIEW_REQUIRED
         flag, _is_relevant = await check_single_chemical("benzene", "")
         self.assertFalse(flag.is_compliant)
         # Master DB found, concentration missing → must be exactly REVIEW_REQUIRED (not NON_COMPLIANT)

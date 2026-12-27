@@ -1,4 +1,4 @@
-/* ─── ChemShield AI — Frontend Application ────────────────────────────────── */
+/* ─── ChemShield AI: Frontend Application ────────────────────────────────── */
 
 document.addEventListener('DOMContentLoaded', () => {
 
@@ -438,7 +438,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const langEl = document.getElementById('select-language');
     [cardRunBtn, globalRunBtn, regionEl, langEl].filter(Boolean).forEach(b => { b.disabled = running; });
     if (running) {
-      if (cardRunLabel) cardRunLabel.textContent = (intent === 'sds' || intent === 'full' ? 'Authoring 16-Section GHS SDS...' : 'Running Compliance Audit...');
+      if (cardRunLabel) cardRunLabel.textContent = (intent === 'sds' || intent === 'full' ? 'Authoring 16 Section GHS SDS...' : 'Running Compliance Audit...');
       if (runStatusChip) {
         runStatusChip.textContent = 'Running';
         runStatusChip.className = 'status-chip chip-PARTIAL loading-pulse';
@@ -475,7 +475,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (el) el.innerHTML = '';
   }
 
-  // ── Main audit runner — SSE ────────────────────────────────────────────────
+  // ── Main audit runner: SSE ────────────────────────────────────────────────
   function runAudit(text, intent = 'audit') {
     if (activeEventSource) { activeEventSource.close(); activeEventSource = null; }
 
@@ -526,7 +526,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     es.addEventListener('step', e => {
       const step = JSON.parse(e.data);
-      appendLog(logStream, `[TRACE] ${step.agent} — ${step.action} (${step.duration_ms}ms)`);
+      appendLog(logStream, `[TRACE] ${step.agent}: ${step.action} (${step.duration_ms}ms)`);
     });
 
     let receivedResult = false;
@@ -599,7 +599,7 @@ document.addEventListener('DOMContentLoaded', () => {
       verdictBanner.innerHTML = '';
       summaryText.textContent = 'Running compliance check...';
       flagsContainer.innerHTML = '<div class="empty-state">Evaluating chemicals and hardware...</div>';
-      sdsHtmlWrapper.innerHTML = '<p class="empty-state" style="text-align:center; padding:32px;">Evaluating formulation... Authoring 16-section GHS Safety Data Sheet.</p>';
+      sdsHtmlWrapper.innerHTML = '<p class="empty-state" style="text-align:center; padding:32px;">Evaluating formulation... Authoring 16 section GHS Safety Data Sheet.</p>';
       traceList.innerHTML = '<div class="empty-state">Collecting trace data...</div>';
 
       [mvLatency, mvRag, mvTools, mvReflect, sdsMvSections, sdsMvReflect,
@@ -607,7 +607,7 @@ document.addEventListener('DOMContentLoaded', () => {
         .forEach(el => { if (el) el.textContent = '--'; });
     } else {
       // Generating SDS on demand: update SDS viewer placeholder, keep existing audit report intact
-      sdsHtmlWrapper.innerHTML = '<p class="empty-state">Generating 16-section GHS SDS document...</p>';
+      sdsHtmlWrapper.innerHTML = '<p class="empty-state">Generating 16 section GHS SDS document...</p>';
     }
   }
 
@@ -633,9 +633,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // ── Verdict banner
     const labels = {
-      APPROVED:        'APPROVED — Safe for Lab Use',
-      REJECTED:        'REJECTED — Hazardous Violation',
-      REVIEW_REQUIRED: 'REVIEW REQUIRED — Expert Manual Review Required',
+      APPROVED:        'APPROVED: Safe for Lab Use',
+      REJECTED:        'REJECTED: Hazardous Violation',
+      REVIEW_REQUIRED: 'REVIEW REQUIRED: Expert Manual Review Required',
     };
     verdictBanner.className = `verdict-banner ${status} fade-in`;
     verdictBanner.innerHTML = `
@@ -712,10 +712,10 @@ document.addEventListener('DOMContentLoaded', () => {
       sdsHtmlWrapper.innerHTML = `
         <div class="empty-state" style="text-align: center; padding: 40px 20px;">
           <p style="margin-bottom: 16px; font-size: 14px; color: var(--text-muted);">
-            Compliance Audit complete. Click below to author a full 16-section GHS Safety Data Sheet for this formulation:
+            Compliance Audit complete. Click below to author a full 16 section GHS Safety Data Sheet for this formulation:
           </p>
           <button class="btn-pill-primary" id="generate-sds-direct-btn">
-            Generate 16-Section GHS SDS <span class="arrow-icon">&#8594;</span>
+            Generate 16 Section GHS SDS <span class="arrow-icon">&#8594;</span>
           </button>
         </div>
       `;
@@ -772,7 +772,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         : step.status === 'warning' ? 'chip-PARTIAL'
                         : 'chip-REJECTED';
         const sourceTag = step.action_source === 'guardrail_override'
-          ? '<span class="trace-guardrail-badge" title="Safety guardrail enforced this step — the AI would have skipped it">Guardrail</span>'
+          ? '<span class="trace-guardrail-badge" title="Safety guardrail enforced this step: the AI would have skipped it">Guardrail</span>'
           : '';
         const row = document.createElement('div');
         row.className = 'trace-row fade-in';

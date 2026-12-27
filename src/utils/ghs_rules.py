@@ -43,7 +43,7 @@ DANGER_H_CODES = {
     "H314", "H318",
     # Respiratory sensitization / carcinogenicity / mutagenicity / reproductive
     "H334", "H340", "H350", "H360",
-    # Specific target organ toxicity — single exposure, Category 1
+    # Specific target organ toxicity: single exposure, Category 1
     "H370", "H372",
 }
 
@@ -157,7 +157,7 @@ UN_TRANSPORT_DATABASE = {
 # - Prop 65: California Office of Environmental Health Hazard Assessment (OEHHA)
 CARCINOGEN_DATABASE = {
     "benzene": {
-        "iarc": "Group 1 (Carcinogenic to Humans — causes leukemia)",
+        "iarc": "Group 1 (Carcinogenic to Humans: causes leukemia)",
         "ntp": "Known to be a Human Carcinogen (15th RoC)",
         "osha": "OSHA Regulated Carcinogen (29 CFR 1910.1028)",
         "prop65": "WARNING: Known to the State of California to cause cancer and birth defects or other reproductive harm.",
@@ -165,11 +165,11 @@ CARCINOGEN_DATABASE = {
     "toluene": {
         "iarc": "Group 3 (Not classifiable as to its carcinogenicity to humans)",
         "ntp": "Not Listed",
-        "osha": "OSHA Table Z-2 (29 CFR 1910.1000) — Reproductive hazard",
+        "osha": "OSHA Table Z-2 (29 CFR 1910.1000): Reproductive hazard",
         "prop65": "WARNING: Known to the State of California to cause birth defects or other reproductive harm.",
     },
     "formaldehyde": {
-        "iarc": "Group 1 (Carcinogenic to Humans — causes nasopharyngeal cancer and leukemia)",
+        "iarc": "Group 1 (Carcinogenic to Humans: causes nasopharyngeal cancer and leukemia)",
         "ntp": "Known to be a Human Carcinogen (15th RoC)",
         "osha": "OSHA Regulated Carcinogen (29 CFR 1910.1048)",
         "prop65": "WARNING: Known to the State of California to cause cancer.",
@@ -201,17 +201,17 @@ CARCINOGEN_DATABASE = {
     "hexane": {
         "iarc": "Not classified",
         "ntp": "Not Listed (metabolite 2,5-hexanedione listed as reproductive hazard)",
-        "osha": "Not classified as OSHA carcinogen; neurotoxic — peripheral neuropathy risk",
+        "osha": "Not classified as OSHA carcinogen; neurotoxic, peripheral neuropathy risk",
         "prop65": None,
     },
     "sulfuric acid": {
-        "iarc": "Group 1 (Carcinogenic to Humans — acid mist classified as carcinogenic)",
+        "iarc": "Group 1 (Carcinogenic to Humans: acid mist classified as carcinogenic)",
         "ntp": "Known to be a Human Carcinogen (acid mist) (15th RoC)",
         "osha": "Occupational carcinogen (acid mist exposure); regulated under 29 CFR 1910.1000 Table Z-1",
         "prop65": "WARNING: Known to the State of California to cause cancer (as acid mist).",
     },
     "hydrogen peroxide": {
-        "iarc": "Group 3 (Not classifiable as to its carcinogenicity to humans — animal evidence only)",
+        "iarc": "Group 3 (Not classifiable as to its carcinogenicity to humans, animal evidence only)",
         "ntp": "Not Listed",
         "osha": "Not classified as OSHA carcinogen; strong oxidizer",
         "prop65": None,
@@ -333,7 +333,7 @@ def get_carcinogen_info(chemical_name: str) -> dict[str, str] | None:
         chemical_name: Common name of the chemical (case-insensitive).
 
     Returns:
-        Dict with keys: iarc, ntp, osha, prop65 — or None if not in database.
+        Dict with keys: iarc, ntp, osha, prop65, or None if not in database.
     """
     name_lower = chemical_name.lower().strip()
     for key, data in CARCINOGEN_DATABASE.items():

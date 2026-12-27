@@ -1,5 +1,5 @@
 """
-ChemShield AI — LLM Client & Provider Fallback Subsystem.
+ChemShield AI: LLM Client & Provider Fallback Subsystem.
 
 Provides unified, resilient asynchronous text and structured JSON generation across:
 - Primary Provider: Google Gemini API (gemini-3.6-flash / gemini-3.6-pro)
@@ -148,7 +148,7 @@ async def _gemini_chat(messages: list[dict], json_mode: bool) -> str:
     client = _get_genai_client()
 
     system_msg = next((m["content"] for m in messages if m["role"] == "system"), None)
-    # Note: temperature is intentionally omitted — Google's latest Gemini models
+    # Note: temperature is intentionally omitted, Google's latest Gemini models
     # (gemini-3.6-flash and above) use a built-in deterministic configuration.
     # Passing temperature=0.0 is deprecated for thinking-enabled models per July 2026 API docs.
     config = types.GenerateContentConfig(
@@ -174,7 +174,7 @@ async def _gemini_chat(messages: list[dict], json_mode: bool) -> str:
             config=config,
         )
     raw_text = response.text if (response and hasattr(response, "text") and response.text) else ""
-    result = raw_text.strip().replace("\u202f", " ").replace("\xa0", " ").replace("\u2011", "-")
+    result = raw_text.strip().replace("\u202f", " ").replace("\xa0", " ").replace("\u2011", "-").replace(" \u2014 ", ", ").replace("\u2014", ", ")
     logger.info(f"[Gemini Response]: {result}")
     return result
 
@@ -209,7 +209,7 @@ async def _openrouter_chat(messages: list[dict], json_mode: bool) -> str:
         )
     resp.raise_for_status()
     raw_content = resp.json()["choices"][0]["message"].get("content")
-    content = raw_content.strip().replace("\u202f", " ").replace("\xa0", " ").replace("\u2011", "-") if raw_content else ""
+    content = raw_content.strip().replace("\u202f", " ").replace("\xa0", " ").replace("\u2011", "-").replace(" \u2014 ", ", ").replace("\u2014", ", ") if raw_content else ""
     
     # Gracefully clean up markdown code block formatting if JSON mode was requested
     if json_mode:

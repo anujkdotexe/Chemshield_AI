@@ -1,5 +1,5 @@
 """
-ChemShield AI — Formulation Compliance Verification Test Suite.
+ChemShield AI: Formulation Compliance Verification Test Suite.
 
 Validates end-to-end supervisor compliance audits across diverse benchmark
 formulations (compliant, non-compliant, boundary conditions, and chemical mixtures).
@@ -14,7 +14,7 @@ from src.core.models import PubChemData
 
 
 def _make_null_pubchem(name: str) -> PubChemData:
-    """Return a minimal PubChemData with no network calls — safe offline fallback."""
+    """Return a minimal PubChemData with no network calls, safe offline fallback."""
     return PubChemData(
         chemical_name=name,
         cid=None,

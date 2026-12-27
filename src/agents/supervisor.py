@@ -46,7 +46,7 @@ def _resolve_cas_to_name(raw_name: str) -> str:
     the CAS_TO_NAME mapping derived from MASTER_CHEMICAL_DATABASE.
     If not found in the master map, return the original string unchanged.
 
-    This allows users to enter CAS numbers directly in the input field —
+    This allows users to enter CAS numbers directly in the input field, 
     they will be silently resolved to the chemical name for processing.
 
     Args:
@@ -84,7 +84,7 @@ async def _extract_entities(text: str) -> tuple[list[ExtractedChemical], list[Ex
     }
     prompt = (
         "Extract all chemicals (by name OR CAS number), concentrations, containers, and temperatures from the text below.\n"
-        "If a CAS number is given (e.g., 71-43-2), use it as the chemical name — it will be resolved automatically.\n"
+        "If a CAS number is given (e.g., 71-43-2), use it as the chemical name, it will be resolved automatically.\n"
         f"Return ONLY valid JSON matching this schema: {json.dumps(schema)}\n\nText:\n{text}"
     )
     # Bounded repair loop for JSON parsing
@@ -166,9 +166,9 @@ async def run_supervisor(
         # If user requested SDS ('full'/'sds') but cache only has audit without SDS, upgrade entry using cached data
         if intent in ("full", "sds", "audit_and_sds") and not result.sds_html:
             if result.compliance_report.overall_approval_status == "REVIEW_REQUIRED":
-                logger.warning("[Supervisor] Cached audit has REVIEW_REQUIRED verdict — skipping SDS upgrade.")
+                logger.warning("[Supervisor] Cached audit has REVIEW_REQUIRED verdict, skipping SDS upgrade.")
                 result.total_latency_seconds = round(time.time() - start_time, 3)
-                result.compliance_report.cache_status = "SQLite Semantic Cache Hit (Review Required — SDS Suppressed)"
+                result.compliance_report.cache_status = "SQLite Semantic Cache Hit (Review Required: SDS Suppressed)"
                 return result
 
             logger.info("[Supervisor] Semantic cache HIT for compliance audit! Reusing audit data to generate SDS directly...")
@@ -252,7 +252,7 @@ async def run_supervisor(
             metrics=empty_metrics,
             correction_notes=[],
             boundary_warnings=["No entities extracted from user input."],
-            cache_status="Extraction Failure — Early Exit",
+            cache_status="Extraction Failure: Early Exit",
             llm_provider_used=str(_llm_client.LAST_PROVIDER_USED)
         )
         return AgentRunResult(
@@ -336,7 +336,7 @@ async def run_supervisor(
                 if bp is None:
                     bp = (get_osha_limits(f"{c.name}_{region}") or {}).get("boiling_point")
                 if bp is not None and target_temp >= bp:
-                    boiling_hazards.append(f"{c.name} (bp {bp}°C) heated to {target_temp}°C in {hw.name} — boiling hazard")
+                    boiling_hazards.append(f"{c.name} (bp {bp}°C) heated to {target_temp}°C in {hw.name}, boiling hazard")
 
     missing_hardware = len(state.hardware) == 0
 
@@ -362,9 +362,9 @@ async def run_supervisor(
 
     violation_notes = (
         # Only proven violations (NON_COMPLIANT or UNSAFE) get the "exceeds limit" message.
-        # REVIEW_REQUIRED and UNKNOWN are uncertainty states — not proven violations.
+        # REVIEW_REQUIRED and UNKNOWN are uncertainty states, not proven violations.
         [f"{f.chemical_name}: {f.detected_concentration} exceeds limit of {f.regulatory_limit}" for f in state.chemical_flags if getattr(f, "status", "") == "NON_COMPLIANT"] +
-        [f"{f.chemical_name}: Missing or Unknown chemical data — manual expert review required" for f in state.chemical_flags if getattr(f, "status", "") in ("UNKNOWN", "REVIEW_REQUIRED")] +
+        [f"{f.chemical_name}: Missing or Unknown chemical data, manual expert review required" for f in state.chemical_flags if getattr(f, "status", "") in ("UNKNOWN", "REVIEW_REQUIRED")] +
         [f"{f.equipment_name}: {f.target_temperature_celsius}C exceeds max {f.max_safe_temperature_celsius}C" for f in state.hardware_flags if not f.is_safe and f.target_temperature_celsius is not None] +
         [f"{f.equipment_name}: Target temperature is missing, but other checks proceeded." for f in state.hardware_flags if not f.is_safe and f.target_temperature_celsius is None] +
         boiling_hazards +
@@ -448,7 +448,7 @@ async def run_supervisor(
         if "FastMCP" in step.action and step.status in ("success", "warning")
     )
     # When mcp_attempts == 0, no hardware was specified in the formulation.
-    # This is "N/A" — not a failure. Default to 1.0 (perfect) to avoid
+    # This is "N/A", not a failure. Default to 1.0 (perfect) to avoid
     # falsely penalizing the metric when hardware checks were not required.
     mcp_rate = (mcp_successes / mcp_attempts) if mcp_attempts > 0 else 1.0
 

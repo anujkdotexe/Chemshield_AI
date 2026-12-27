@@ -1,5 +1,5 @@
 """
-ChemShield AI — Multi-Tier High-Performance SQLite Caching Layer.
+ChemShield AI: Multi-Tier High-Performance SQLite Caching Layer.
 
 Provides persistent, thread-safe caching across all pipeline sub-systems:
 - Tier 1 (OSHA Limits Cache): Pre-computed regulatory exposure limits by chemical name

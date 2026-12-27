@@ -1,5 +1,5 @@
 """
-ChemShield AI — Main Application Entry Point.
+ChemShield AI: Main Application Entry Point.
 
 Launches the Uvicorn ASGI server hosting the ChemShield AI FastAPI platform.
 Configuration parameters (HOST, PORT, ENV) can be overridden via environment variables.

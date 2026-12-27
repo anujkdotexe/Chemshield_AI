@@ -1,6 +1,6 @@
 # Regulatory Data Sources
 
-> **Maintainer note**: This document lists every regulatory data source used by ChemShield AI — where data comes from, how it is loaded, how it ages, and how it is refreshed. Keeping this document accurate is required for audit traceability.
+> **Maintainer note**: This document lists every regulatory data source used by ChemShield AI, where data comes from, how it is loaded, how it ages, and how it is refreshed. Keeping this document accurate is required for audit traceability.
 
 ---
 
@@ -10,11 +10,11 @@ ChemShield AI uses five tiers of data in strict priority order. Higher tiers alw
 
 | Tier | Source | Staleness Risk | Invalidated By |
 |------|--------|---------------|----------------|
-| 1 | `MASTER_CHEMICAL_DATABASE` (hardcoded) | None — immutable | Code change only |
-| 2 | ChromaDB RAG (OSHA text embeddings) | Low — loaded once at startup | Database rebuild |
-| 3 | SQLite cache | Medium — from previous API calls | Cache TTL or manual clear |
-| 4 | Gemini API direct knowledge | Low — model training cutoff | Model version update |
-| 5 | Tavily web search | None — live | Network availability |
+| 1 | `MASTER_CHEMICAL_DATABASE` (hardcoded) | None: immutable | Code change only |
+| 2 | ChromaDB RAG (OSHA text embeddings) | Low: loaded once at startup | Database rebuild |
+| 3 | SQLite cache | Medium: from previous API calls | Cache TTL or manual clear |
+| 4 | Gemini API direct knowledge | Low: model training cutoff | Model version update |
+| 5 | Tavily web search | None: live | Network availability |
 
 ---
 
@@ -80,7 +80,7 @@ ChemShield AI uses five tiers of data in strict priority order. Higher tiers alw
 
 **Why Gemini before Tavily**: Gemini has strong training-time knowledge of OSHA Table Z-1 and Z-2 chemicals, is faster than a live web search, and is cheaper. Tavily is reserved for exotic or novel compounds not well-covered in training data.
 
-**Anti-hallucination safeguard**: The prompt says: *"return null for any value you are not 100% certain about — do NOT fabricate limits."* If the model returns a PEL value with high uncertainty, it is expected to return null, which routes the request to Tier 5.
+**Anti-hallucination safeguard**: The prompt says: *"return null for any value you are not 100% certain about, do NOT fabricate limits."* If the model returns a PEL value with high uncertainty, it is expected to return null, which routes the request to Tier 5.
 
 **Region support**: US (OSHA), EU (ECHA/CLP), CA (WHMIS), GB (HSE COSHH).
 
@@ -113,8 +113,8 @@ ChemShield AI uses five tiers of data in strict priority order. Higher tiers alw
 - GHS classification data: signal word, H-codes, pictogram codes
 
 **API endpoints used**:
-1. `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/{name}/cids/JSON` — get CID
-2. `https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/compound/{cid}/JSON` — get full GHS data
+1. `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/{name}/cids/JSON`, get CID
+2. `https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/compound/{cid}/JSON`, get full GHS data
 
 **Rate limiting**: PubChem is a free public API with a rate limit of 5 requests/second. ChemShield fetches chemicals concurrently using `asyncio.gather()` but does not implement explicit rate limiting. For large formulations (>5 chemicals), requests may be rate-limited by PubChem.
 
@@ -166,11 +166,11 @@ MASTER_CHEMICAL_DATABASE (immutable, highest trust)
   ↓ only queried if Tier 1 misses
 ChromaDB RAG (embedded OSHA text)
   ↓ only queried if Tier 2 misses
-SQLite Cache (previously fetched — bypassed for ppm=None)
+SQLite Cache (previously fetched: bypassed for ppm=None)
   ↓ only queried if Tier 3 misses
 Gemini Chemical Knowledge (AI-internal, prefer over web)
   ↓ only queried if Tier 4 misses
 Tavily Web Search (live, slowest, highest coverage)
   ↓ if all 5 tiers miss
-UNKNOWN status — fail closed (never COMPLIANT by default)
+UNKNOWN status: fail closed (never COMPLIANT by default)
 ```

@@ -1,5 +1,5 @@
 """
-ChemShield AI — Core Domain Data Models & Schemas.
+ChemShield AI: Core Domain Data Models & Schemas.
 
 Defines Pydantic v2 schemas for all pipeline inputs, intermediate entities,
 audit compliance reports, PubChem intelligence data, GHS SDS structures,

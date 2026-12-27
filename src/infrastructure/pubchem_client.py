@@ -1,5 +1,5 @@
 """
-ChemShield AI — PubChem Intelligence & PUG-REST Client.
+ChemShield AI: PubChem Intelligence & PUG-REST Client.
 
 Provides asynchronous HTTP client interfaces to the National Center for
 Biotechnology Information (NCBI) PubChem API services:

@@ -1,5 +1,5 @@
 """
-ChemShield AI — Unified Logging Subsystem.
+ChemShield AI: Unified Logging Subsystem.
 
 Provides a centralized logger instance ('safety_auditor') shared across all agents.
 Supports dynamic per-request handler attachment for:

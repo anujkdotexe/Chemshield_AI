@@ -1,5 +1,5 @@
 """
-ChemShield AI — Chemical Safety Copilot Engine.
+ChemShield AI: Chemical Safety Copilot Engine.
 
 Provides multi-turn conversational safety assistance with:
 - Automated entity and CAS number recognition in chat prompts
@@ -146,7 +146,7 @@ async def copilot_chat(
 
     if formulation_context:
         system_instruction += (
-            f"\n[ACTIVE SESSION CONTEXT — CURRENT FORMULATION UNDER REVIEW]\n"
+            f"\n[ACTIVE SESSION CONTEXT: CURRENT FORMULATION UNDER REVIEW]\n"
             f"Formulation: {formulation_context}\n"
         )
         if audit_summary:

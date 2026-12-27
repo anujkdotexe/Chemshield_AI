@@ -21,6 +21,12 @@ class TestPublicDemo(unittest.TestCase):
     def _chat(self, ip="1.1.1.1", **extra):
         return self.client.post("/api/v1/chat", json={"message": "hi", **extra}, headers={"x-forwarded-for": ip})
 
+    def test_homepage_and_app(self):
+        home, tool = self.client.get("/"), self.client.get("/app")
+        self.assertIn('href="/app"', home.text)
+        self.assertIn('id="global-run-btn"', tool.text)
+        self.assertNotIn("\u2014", home.text + tool.text)
+
     def test_health(self):
         self.assertEqual(self.client.get("/healthz").status_code, 200)
 

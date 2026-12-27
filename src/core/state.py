@@ -1,5 +1,5 @@
 """
-ChemShield AI — Shared Blackboard State Data Model.
+ChemShield AI: Shared Blackboard State Data Model.
 
 This module defines the central AgentState dataclass, which acts as the shared
 blackboard across all cooperating agents in the multi-agent architecture:

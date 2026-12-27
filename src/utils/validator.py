@@ -1,5 +1,5 @@
 """
-ChemShield AI — Input Validation & Normalization Utilities.
+ChemShield AI: Input Validation & Normalization Utilities.
 
 Provides fuzzy name matching, physical boundary checks, and input sanitization
 for chemical and hardware entities extracted from unstructured lab notes.
@@ -9,7 +9,7 @@ which handles common typos like 'benzen' -> 'Benzene' and abbreviation variants
 like 'IPA' -> 'Isopropanol'.
 
 Thresholds:
-- Chemical correction threshold: 70/100 (conservative — avoids false corrections)
+- Chemical correction threshold: 70/100 (conservative: avoids false corrections)
 - Hardware matching threshold:   70/100 (same rationale)
 - Physical boundary warning:     150% of hardware rated limit (clearly implausible only)
 """
@@ -98,9 +98,9 @@ def validate_physical_boundaries(
     Detect physically implausible or unit-inconsistent values in the formulation.
 
     Checks performed:
-    1. Concentration in ppm for a formulation % context — ppm is an airborne unit
+    1. Concentration in ppm for a formulation % context, ppm is an airborne unit
        and cannot directly represent a liquid formulation percentage.
-    2. Hardware temperature far above the material's rated limit (>150%) —
+    2. Hardware temperature far above the material's rated limit (>150%), 
        physically implausible and likely a user input error.
 
     These warnings do NOT block the audit (they are advisory), but are included
@@ -128,7 +128,7 @@ def validate_physical_boundaries(
         hw_limit = HARDWARE_LIMITS.get(hw_name.lower(), 0)
         if hw_limit and temp is not None and temp > hw_limit * 1.5:
             warnings.append(
-                f"'{hw_name}': {temp}°C is far above its rated max of {hw_limit}°C — "
+                f"'{hw_name}': {temp}°C is far above its rated max of {hw_limit}°C, "
                 f"physically implausible, please check your input."
             )
 

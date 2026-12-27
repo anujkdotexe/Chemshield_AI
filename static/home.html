@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ChemShield AI: chemical safety checks</title>
+  <meta name="description" content="Type a lab formulation and get a safety check against exposure limits and container ratings, plus a draft safety data sheet.">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500&display=swap">
+  <style>
+    * { box-sizing: border-box; margin: 0; }
+    body { font: 16px/1.6 Inter, system-ui, sans-serif; background: #faf8fd; color: #1b1b1f; }
+    main, header, footer { max-width: 880px; margin: 0 auto; padding: 0 20px; }
+    header { display: flex; justify-content: space-between; padding-top: 20px; padding-bottom: 20px; }
+    h1, h2, h3, .brand { font-family: "Space Grotesk", system-ui, sans-serif; line-height: 1.2; }
+    h1 { font-size: clamp(32px, 6vw, 52px); margin: 48px 0 16px; }
+    h2 { font-size: 24px; margin: 56px 0 16px; }
+    h3 { font-size: 17px; margin-bottom: 6px; }
+    a { color: #111; }
+    .button { display: inline-block; margin-top: 24px; padding: 12px 24px; border-radius: 999px; background: #111; color: #fff; text-decoration: none; font-weight: 500; }
+    .cards { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+    .card { background: #fff; border: 1px solid #c4c7c7; border-radius: 12px; padding: 18px; }
+    .example { background: #161616; color: #fff; border-radius: 12px; padding: 20px; }
+    .example strong { color: #ff8a80; }
+    .muted { color: #444748; }
+    footer { border-top: 1px solid #c4c7c7; margin-top: 56px; padding-top: 20px; padding-bottom: 40px; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <header>
+    <span class="brand"><b>ChemShield AI</b></span>
+    <a href="/app">Open the app</a>
+  </header>
+  <main>
+    <h1>Check a chemical mix before you make it</h1>
+    <p class="muted">Describe your formulation in plain words. ChemShield compares it with exposure limits and container temperature ratings, explains what is wrong and drafts a safety data sheet.</p>
+    <a class="button" href="/app">Try it now</a>
+
+    <h2>Example</h2>
+    <div class="example">
+      <p>"Mix 94% water and 6% benzene. Heat to 120°C in a soda lime glass beaker."</p>
+      <p><strong>Rejected.</strong> Benzene is far above its limit, it boils below 120°C and the beaker is rated for 100°C.</p>
+    </div>
+
+    <h2>How it works</h2>
+    <div class="cards">
+      <div class="card"><h3>1. It reads your note</h3><p>A language model picks out the chemicals, amounts, containers and temperatures.</p></div>
+      <div class="card"><h3>2. An agent investigates</h3><p>It chooses which checks to run, reads the results and can test a safer option.</p></div>
+      <div class="card"><h3>3. Fixed rules decide</h3><p>The pass or fail verdict comes from code, so the model cannot approve something unsafe on its own.</p></div>
+    </div>
+
+    <h2>What you get</h2>
+    <div class="cards">
+      <div class="card"><h3>Verdict with reasons</h3><p>Approved, rejected or needs review, with the limit behind each finding.</p></div>
+      <div class="card"><h3>Draft safety data sheet</h3><p>All 16 sections, with a PDF download.</p></div>
+      <div class="card"><h3>Chat</h3><p>Ask follow up questions about the chemicals you checked.</p></div>
+    </div>
+
+    <h2>Good to know</h2>
+    <p>This is a portfolio project. Its reports and data sheets are drafts that a qualified safety professional must review. An audit takes about 45 seconds and usage is limited.</p>
+  </main>
+  <footer>
+    Built by Anuj Kondawar. <a href="https://github.com/anujkdotexe/Chemshield_AI">Source code</a> · <a href="https://www.anujkdotexe.in">Portfolio</a>
+  </footer>
+</body>
+</html>

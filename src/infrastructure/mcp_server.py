@@ -1,5 +1,5 @@
 """
-ChemShield AI — FastMCP Hardware Safety Server.
+ChemShield AI: FastMCP Hardware Safety Server.
 
 Exposes the `check_hardware_compatibility` tool over stdio transport.
 This server is launched as a subprocess by the HardwareAgent and communicates
@@ -26,7 +26,7 @@ def _resolve_equipment_key(equipment_name: str) -> str | None:
     """
     Resolve an equipment name to a canonical HARDWARE_LIMITS key.
 
-    Performs normalized substring matching — the input may contain
+    Performs normalized substring matching: the input may contain
     extra words or capitalization variations that still refer to
     a known equipment type.
 

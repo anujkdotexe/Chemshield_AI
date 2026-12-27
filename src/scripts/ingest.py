@@ -1,5 +1,5 @@
 """
-ChemShield AI — Regulatory Data Ingestion & Embedding Script.
+ChemShield AI: Regulatory Data Ingestion & Embedding Script.
 
 Parses unstructured regulatory texts from `data/regulatory_framework.txt` into
 discrete paragraph chunks and populates the local persistent ChromaDB collection.

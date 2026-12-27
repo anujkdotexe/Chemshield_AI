@@ -1,5 +1,5 @@
 """
-ChemShield AI — Core Constants.
+ChemShield AI: Core Constants.
 
 This module defines all authoritative chemical and hardware safety databases.
 These are the single source of truth used by every agent in the pipeline.
@@ -32,7 +32,7 @@ MCP_SERVER_SCRIPT = "src/infrastructure/mcp_server.py"
 # Source: ASTM standards, manufacturer datasheets, chemical engineering references.
 HARDWARE_LIMITS: dict[str, int] = {
     # Glass
-    "soda-lime glass":              100,   # Standard lab glass — low thermal resistance
+    "soda-lime glass":              100,   # Standard lab glass, low thermal resistance
     "soda-lime glass beaker":       100,   # Same as above, alias
     "borosilicate glass":           500,   # Pyrex/Kimax grade borosilicate
     "borosilicate glass beaker":    500,   # Same as above, alias
@@ -40,7 +40,7 @@ HARDWARE_LIMITS: dict[str, int] = {
     # Plastics
     "polypropylene container":       80,   # PP melts at ~160°C; use temp limit = 80°C
     "polypropylene beaker":          80,
-    "polyethylene container":        60,   # HDPE — lower thermal limit
+    "polyethylene container":        60,   # HDPE, lower thermal limit
     "ptfe container":               260,   # PTFE / Teflon: excellent thermal resistance
     "teflon container":             260,
     # Metals
@@ -61,7 +61,7 @@ BOILING_POINTS_CELSIUS: dict[str, float] = {
     "ethanol":              78.0,
     "toluene":             111.0,
     "benzene":              80.1,
-    "chloroform":           61.2,   # CRITICAL — very low boiling point
+    "chloroform":           61.2,   # CRITICAL, very low boiling point
     "dichloromethane":      39.6,   # Also known as methylene chloride; very volatile
     "methylene chloride":   39.6,
     "diethyl ether":        34.6,   # Extreme flammability and low boiling point
@@ -92,7 +92,7 @@ BOILING_POINTS_CELSIUS: dict[str, float] = {
 #   action_level_ppm: OSHA Action Level (triggers air monitoring) in ppm, or None
 #   liquid_pct_limit: Maximum allowed concentration in liquid formulation (% v/v or w/w), or None
 #   pel_mg_m3       : PEL in mg/m3 for chemicals where ppm is not standard, or None
-#   cas_number      : CASRN — Chemical Abstracts Service Registry Number
+#   cas_number      : CASRN, Chemical Abstracts Service Registry Number
 #   standard        : Primary OSHA/regulatory standard (CFR citation)
 #   hazard_class    : Primary hazard category for SDS classification purposes
 #

@@ -1,5 +1,5 @@
 """
-ChemShield AI — 16-Section GHS Safety Data Sheet Verification Tests.
+ChemShield AI: 16-Section GHS Safety Data Sheet Verification Tests.
 
 Validates SDS authoring generation, section completeness, CAS consistency,
 reflection quality gates, and PDF document construction.
@@ -29,7 +29,7 @@ async def mock_sds_llm_chat(messages, json_mode=False):
         for i in range(1, 17):
             content = f"Detailed content for section {i}."
             if i == 1:
-                content = "DRAFT DOCUMENT — AI-GENERATED FOR REVIEW PURPOSES ONLY. Emergency Phone: CHEMTREC 1-800-424-9300 or [TO BE COMPLETED BY RESPONSIBLE PARTY]."
+                content = "DRAFT DOCUMENT: AI-GENERATED FOR REVIEW PURPOSES ONLY. Emergency Phone: CHEMTREC 1-800-424-9300 or [TO BE COMPLETED BY RESPONSIBLE PARTY]."
             elif i == 3:
                 content = "Composition: Benzene (CAS 71-43-2), Water."
             elif i == 8:
@@ -104,7 +104,7 @@ class TestGHSRulesNullSafety(unittest.TestCase):
     """
 
     def test_signal_word_null_does_not_raise(self):
-        """None signal_word must not cause AttributeError — BUG-1 fix."""
+        """None signal_word must not cause AttributeError, BUG-1 fix."""
         from src.utils.ghs_rules import determine_overall_signal_word
         pubchem_map = {
             "benzene": {"signal_word": None, "hazard_statements": []}
@@ -149,7 +149,7 @@ class TestReflectionCAsFallback(unittest.IsolatedAsyncioTestCase):
     async def test_reflection_cas_fallback_master_db_passes(self, mock_pubchem, mock_cache, mock_mcp):
         """
         When PubChem returns empty data, reflection must fall back to MASTER_CHEMICAL_DATABASE
-        to validate CAS 71-43-2 (benzene) — no false hallucination flag.
+        to validate CAS 71-43-2 (benzene): no false hallucination flag.
         """
         from src.core.models import PubChemData
         mock_pubchem.return_value = PubChemData(

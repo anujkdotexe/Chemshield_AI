@@ -1,15 +1,15 @@
 """
-ChemShield AI — Chemical Compliance Agent.
+ChemShield AI: Chemical Compliance Agent.
 
 Evaluates chemical formulation components against regulatory exposure limits.
 Implements a 4-layer data retrieval strategy (in priority order):
 
-  1. MASTER_CHEMICAL_DATABASE   — hardcoded authoritative limits (cannot be corrupted)
-  2. SQLite semantic cache       — previously fetched regulatory limits
-  3. Gemini API chemical lookup  — direct LLM query using trained chemistry knowledge
-  4. Tavily web search           — live fallback for exotic or novel compounds
+  1. MASTER_CHEMICAL_DATABASE: hardcoded authoritative limits (cannot be corrupted)
+  2. SQLite semantic cache: previously fetched regulatory limits
+  3. Gemini API chemical lookup: direct LLM query using trained chemistry knowledge
+  4. Tavily web search: live fallback for exotic or novel compounds
 
-UNIT SEMANTICS — CRITICAL:
+UNIT SEMANTICS: CRITICAL:
 - 'ppm' (parts per million) limits are AIRBORNE INHALATION limits for worker safety.
   They apply to vapor/gas concentrations in air, NOT to liquid formulation concentrations.
 - '%' (percentage) limits are LIQUID FORMULATION composition limits (% w/w or % v/v).
@@ -164,7 +164,7 @@ async def _gemini_chemical_lookup(chemical_name: str, region: str = "US") -> dic
         f"You are an authoritative chemical safety database. "
         f"For the chemical '{chemical_name}', provide the {region} regulatory data below.\n"
         f"Only return values you are CERTAIN about from {standard_ref}. "
-        f"Return null for any value you are not 100% certain about — do NOT fabricate limits.\n\n"
+        f"Return null for any value you are not 100% certain about, do NOT fabricate limits.\n\n"
         f"Return ONLY valid JSON in this exact format:\n"
         f'{{"pel_ppm": float_or_null, "stel_ppm": float_or_null, '
         f'"liquid_pct_limit": float_or_null, "boiling_point_celsius": float_or_null, '
@@ -175,7 +175,7 @@ async def _gemini_chemical_lookup(chemical_name: str, region: str = "US") -> dic
     system_prompt = (
         "You are a precise chemical regulatory database. "
         "Return exact OSHA/regulatory limits as JSON only. "
-        "Never fabricate or estimate limits — return null if uncertain."
+        "Never fabricate or estimate limits: return null if uncertain."
     )
 
     try:
@@ -314,7 +314,7 @@ async def check_single_chemical(name: str, conc_str: str, region: str = "US") ->
     - If no limit found -> UNKNOWN (fail-closed)
 
     Args:
-        name: Chemical name (may be a CAS number — resolved by entity extractor).
+        name: Chemical name (may be a CAS number: resolved by entity extractor).
         conc_str: Concentration string from user input (e.g., '6%', '500 ppm').
         region: Regulatory region code.
 
@@ -396,7 +396,7 @@ async def check_single_chemical(name: str, conc_str: str, region: str = "US") ->
     except (AttributeError, ValueError, TypeError):
         conc_val = None
 
-    # Concentration value is missing — cannot evaluate
+    # Concentration value is missing: cannot evaluate
     if conc_val is None and (limits.get("ppm") is not None or limits.get("pct") is not None):
         return ChemicalFlag(
             chemical_name=name,
@@ -406,12 +406,12 @@ async def check_single_chemical(name: str, conc_str: str, region: str = "US") ->
             regulatory_limit=(
                 f"Limit: {int(limits['ppm'])} ppm TWA" if limits.get("ppm") is not None
                 else f"Limit: {limits['pct']}% by volume"
-            ) + " — concentration value missing, cannot evaluate compliance",
+            ) + ", concentration value missing, cannot evaluate compliance",
             source_citation=citation,
             retrieval_source=retrieval_src
         ), True
 
-    # Default: fail-closed (BUG-2 fix — was 'True'/'COMPLIANT')
+    # Default: fail-closed (BUG-2 fix: was 'True'/'COMPLIANT')
     is_compliant = False
     status = "REVIEW_REQUIRED"
     regulatory_limit = f"See {region} regulations"
@@ -423,9 +423,9 @@ async def check_single_chemical(name: str, conc_str: str, region: str = "US") ->
         status = "COMPLIANT" if is_compliant else "NON_COMPLIANT"
 
     elif is_pct and limits.get("ppm") is not None and limits.get("pct") is None:
-        # Units incompatible: liquid % vs airborne ppm — cannot compare
+        # Units incompatible: liquid % vs airborne ppm, cannot compare
         regulatory_limit = (
-            f"{int(limits['ppm'])} ppm TWA (airborne inhalation limit) — "
+            f"{int(limits['ppm'])} ppm TWA (airborne inhalation limit): "
             f"liquid formulation % is a different physical quantity and cannot be directly compared to airborne ppm. "
             f"Expert safety review required."
         )
@@ -439,14 +439,14 @@ async def check_single_chemical(name: str, conc_str: str, region: str = "US") ->
         status = "COMPLIANT" if is_compliant else "NON_COMPLIANT"
 
     elif not is_pct and not is_ppm and limits.get("ppm") is not None and conc_val is not None:
-        # Unitless concentration: the unit is ambiguous — it cannot be scientifically
+        # Unitless concentration: the unit is ambiguous, it cannot be scientifically
         # compared to an airborne PEL in ppm without knowing if it represents ppm or %.
         # Return REVIEW_REQUIRED for expert review rather than making a potentially
         # dangerous incorrect compliance determination.
         status = "REVIEW_REQUIRED"
         is_compliant = False
         regulatory_limit = (
-            f"{int(limits['ppm'])} ppm TWA (airborne inhalation limit) — "
+            f"{int(limits['ppm'])} ppm TWA (airborne inhalation limit): "
             f"detected concentration '{conc_str}' has no unit specifier. "
             f"Cannot determine if this is airborne ppm or liquid %. Expert review required."
         )

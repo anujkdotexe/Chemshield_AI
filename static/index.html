@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ChemShield AI — Chemical Safety & SDS Platform</title>
+  <title>ChemShield AI: Chemical Safety & SDS Platform</title>
   <meta name="description"
     content="Automated OSHA compliance auditing, GHS SDS authoring, and multi-agent safety intelligence for chemical formulations. Supports chemical names, CAS numbers, and plain lab notes." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -18,12 +18,12 @@
 
   <!-- TOP NAVIGATION -->
   <nav class="top-nav" role="navigation" aria-label="Main navigation">
-    <span class="nav-brand">ChemShield AI</span>
+    <a class="nav-brand" href="/" style="text-decoration:none;color:inherit">ChemShield AI</a>
     <div class="nav-links" role="tablist">
       <button class="nav-link active" id="nav-audit" data-section="audit" role="tab" aria-selected="true"
         aria-controls="section-audit" title="Run OSHA compliance checks on your formulation">Compliance Audit</button>
       <button class="nav-link" id="nav-sds" data-section="sds" role="tab" aria-selected="false"
-        aria-controls="section-sds" title="Generate a 16-section GHS Safety Data Sheet document">GHS SDS</button>
+        aria-controls="section-sds" title="Generate a 16 section GHS Safety Data Sheet document">GHS SDS</button>
       <button class="nav-link" id="nav-trace" data-section="trace" role="tab" aria-selected="false"
         aria-controls="section-trace" title="See exactly what each AI agent did, step by step">Agent Trace</button>
       <button class="nav-link" id="nav-copilot" data-section="copilot" role="tab" aria-selected="false"
@@ -58,10 +58,10 @@
             <div class="onboarding-content">
               <div class="onboarding-title">What can I enter here?</div>
               <ul class="onboarding-list">
-                <li>A lab formulation note — <em>"94% Water, 6% Benzene. Heated to 120°C in a soda-lime glass beaker."</em></li>
-                <li>Chemical name with concentration — <em>"500 ppm Toluene in ethanol solution"</em></li>
-                <li>A CAS Registry Number — <em>"CAS 71-43-2 at 0.5 ppm in water"</em> (auto-resolved to Benzene)</li>
-                <li>Just a chemical name — <em>"Chloroform"</em> (concentration will be flagged for manual review)</li>
+                <li>A lab formulation note: <em>"94% Water, 6% Benzene. Heated to 120°C in a soda-lime glass beaker."</em></li>
+                <li>Chemical name with concentration: <em>"500 ppm Toluene in ethanol solution"</em></li>
+                <li>A CAS Registry Number: <em>"CAS 71-43-2 at 0.5 ppm in water"</em> (read as Benzene)</li>
+                <li>Just a chemical name: <em>"Chloroform"</em> (concentration will be flagged for manual review)</li>
                 <li>Or use one of the <strong>example scenarios</strong> below to see a demonstration</li>
               </ul>
             </div>
@@ -76,11 +76,11 @@
               <select id="select-region" class="select-input"
                 style="width: 100%; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-main); font-size: 12px; font-weight: 500;"
                 title="Regulatory jurisdiction affects which exposure limits are applied">
-                <option value="US" selected>US — OSHA HazCom 2012 (29 CFR 1910)</option>
-                <option value="EU">EU — REACH / CLP Regulation (ECHA)</option>
-                <option value="JP">JP — JIS Z 7253 / ISHL</option>
-                <option value="CA">CA — WHMIS 2015 (Health Canada)</option>
-                <option value="GB">UK — GB CLP / HSE COSHH</option>
+                <option value="US" selected>US: OSHA HazCom 2012 (29 CFR 1910)</option>
+                <option value="EU">EU: REACH / CLP Regulation (ECHA)</option>
+                <option value="JP">JP: JIS Z 7253 / ISHL</option>
+                <option value="CA">CA: WHMIS 2015 (Health Canada)</option>
+                <option value="GB">UK: GB CLP / HSE COSHH</option>
               </select>
             </div>
             <div style="flex: 1;">
@@ -102,29 +102,29 @@
           <!-- Example scenario chips -->
           <div class="scenarios-label">Try an example:</div>
           <div class="scenarios-row" id="scenarios-row" role="group" aria-label="Quick scenario presets">
-            <button class="scenario-chip" data-key="rejected_benzene" title="Benzene at 6% — exceeds the 0.1% OSHA liquid limit and soda-lime glass can't handle 120°C">
+            <button class="scenario-chip" data-key="rejected_benzene" title="Benzene at 6%: exceeds the 0.1% OSHA liquid limit and soda-lime glass can't handle 120°C">
               Benzene &gt; Limit
             </button>
-            <button class="scenario-chip" data-key="approved_ipa" title="Isopropanol at 70% in a safe container — should pass all OSHA checks">
+            <button class="scenario-chip" data-key="approved_ipa" title="Isopropanol at 70% in a safe container, should pass all OSHA checks">
               IPA Approved
             </button>
-            <button class="scenario-chip" data-key="partial_toluene" title="Toluene + Acetone vapors — ppm concentrations with potential heating hazard">
+            <button class="scenario-chip" data-key="partial_toluene" title="Toluene + Acetone vapors: ppm concentrations with potential heating hazard">
               Toluene + Acetone
             </button>
-            <button class="scenario-chip" data-key="chloroform_web" title="Chloroform — triggers web search fallback for ceiling limit check">
+            <button class="scenario-chip" data-key="chloroform_web" title="Chloroform: triggers web search fallback for ceiling limit check">
               Chloroform Lookup
             </button>
-            <button class="scenario-chip" data-key="typo_auto_correct" title="'benzen' is a typo — the system auto-corrects to Benzene via fuzzy matching">
+            <button class="scenario-chip" data-key="typo_auto_correct" title="'benzen' is a typo: the system auto-corrects to Benzene via fuzzy matching">
               Typo Correction
             </button>
-            <button class="scenario-chip" data-key="cas_number_input" title="Enter a CAS Registry Number — the system resolves it to the chemical name automatically">
+            <button class="scenario-chip" data-key="cas_number_input" title="Enter a CAS Registry Number: the system resolves it to the chemical name automatically">
               CAS# Input
             </button>
           </div>
 
           <div class="textarea-wrapper">
             <textarea class="input-area" id="formulation-input"
-              placeholder="Describe your formulation — e.g.:&#10;• &quot;94% Water, 6% Benzene. Heated to 120°C in a soda-lime glass beaker.&quot;&#10;• &quot;500 ppm Toluene solution. Store at 25°C in polypropylene container.&quot;&#10;• CAS 71-43-2 at 0.5% in water — use a CAS number and we resolve it automatically&#10;• Or just type a chemical name: &quot;Chloroform&quot; to get its safety profile"
+              placeholder="Describe your formulation: e.g.:&#10;• &quot;94% Water, 6% Benzene. Heated to 120°C in a soda-lime glass beaker.&quot;&#10;• &quot;500 ppm Toluene solution. Store at 25°C in polypropylene container.&quot;&#10;• CAS 71-43-2 at 0.5% in water, use a CAS number and we resolve it automatically&#10;• Or just type a chemical name: &quot;Chloroform&quot; to get its safety profile"
               aria-label="Formulation input" rows="6"></textarea>
             <div class="char-count" id="char-count" aria-live="polite">0 / 2000</div>
           </div>
@@ -134,8 +134,8 @@
               <span id="card-run-label">Run Compliance Audit</span>
               <span class="arrow-icon" id="card-run-arrow">&#8594;</span>
             </button>
-            <button class="btn-pill-secondary btn-sm" id="generate-sds-btn" aria-label="Generate full 16-section GHS SDS document"
-              title="Generates a full 16-section GHS Safety Data Sheet PDF for this formulation">
+            <button class="btn-pill-secondary btn-sm" id="generate-sds-btn" aria-label="Generate full 16 section GHS SDS document"
+              title="Generates a full 16 section GHS Safety Data Sheet PDF for this formulation">
               Generate SDS
             </button>
           </div>
@@ -228,7 +228,7 @@
               </span>
               <div style="display: flex; gap: 8px;">
                 <button class="btn-pill-secondary btn-sm" id="print-sds-btn"
-                  title="Download the full 16-section GHS Safety Data Sheet as a PDF">Download PDF Document</button>
+                  title="Download the full 16 section GHS Safety Data Sheet as a PDF">Download PDF Document</button>
               </div>
             </div>
 
@@ -352,13 +352,13 @@
                 Safety Copilot
               </span>
               <span class="status-chip chip-NEUTRAL"
-                title="Answers are grounded in OSHA regulations from the vector database and live web search — not generic AI responses">RAG + Web Grounded</span>
+                title="Answers are grounded in OSHA regulations from the vector database and live web search, not generic AI responses">RAG + Web Search</span>
             </div>
 
             <div id="context-banner" class="context-banner hidden">
               <span class="context-banner-label">Active Formulation</span>
               <span class="context-banner-text" id="context-banner-text"></span>
-              <button class="context-clear-btn" id="context-clear-btn" title="Clear the formulation context — the copilot will no longer reference the last audited formulation">Clear Context</button>
+              <button class="context-clear-btn" id="context-clear-btn" title="Clear the formulation context: the copilot will no longer reference the last audited formulation">Clear Context</button>
             </div>
 
             <!-- Copilot suggestion chips -->
@@ -368,7 +368,7 @@
               <button class="suggestion-chip" data-q="What PPE is required when handling chloroform?">PPE for chloroform?</button>
               <button class="suggestion-chip" data-q="What does CAS number 71-43-2 mean?">What is CAS 71-43-2?</button>
               <button class="suggestion-chip" data-q="Is toluene a carcinogen?">Is toluene a carcinogen?</button>
-              <button class="suggestion-chip" data-q="What is the difference between ppm and percent concentration?">ppm vs % — what's the difference?</button>
+              <button class="suggestion-chip" data-q="What is the difference between ppm and percent concentration?">ppm vs %: what's the difference?</button>
               <button class="suggestion-chip" data-q="What storage requirements apply to flammable solvents?">Flammable solvent storage?</button>
             </div>
 
@@ -380,9 +380,9 @@
                   &bull; Exposure limits (PEL, STEL, ceiling values)<br>
                   &bull; Chemical hazard classifications (GHS, IARC carcinogen status)<br>
                   &bull; PPE requirements and storage rules<br>
-                  &bull; CAS numbers — just type a CAS like <strong>71-43-2</strong> and I will identify the chemical<br>
+                  &bull; CAS numbers: just type a CAS like <strong>71-43-2</strong> and I will identify the chemical<br>
                   &bull; What your audit results mean<br><br>
-                  Run an audit first and I will automatically know your active formulation — no need to retype chemicals.
+                  Run an audit first and I will automatically know your active formulation, no need to retype chemicals.
                 </div>
                 <div class="chat-meta">ChemShield AI</div>
               </div>
@@ -390,7 +390,7 @@
 
             <div class="chat-input-row">
               <input class="chat-field" type="text" id="chat-input"
-                placeholder="Ask anything — e.g. 'What is the PEL for chloroform?' or type a CAS number like 71-43-2"
+                placeholder="Ask anything: e.g. 'What is the PEL for chloroform?' or type a CAS number like 71-43-2"
                 aria-label="Chat message input" />
               <button class="btn-pill-primary" id="send-chat-btn" aria-label="Send message">Send</button>
             </div>
@@ -443,7 +443,7 @@
               <span class="step-num">4</span>
               <div class="step-info">
                 <span class="step-name">GHS SDS Authoring</span>
-                <span class="step-sub" id="sub-sds">16-section document + 9-point reflection</span>
+                <span class="step-sub" id="sub-sds">16 section document + 9-point reflection</span>
               </div>
               <span class="step-badge" id="badge-sds">--</span>
             </div>

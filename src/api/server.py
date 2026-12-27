@@ -1,5 +1,5 @@
 """
-ChemShield AI — FastAPI Application Server.
+ChemShield AI: FastAPI Application Server.
 
 Provides REST and Server-Sent Events (SSE) endpoints for:
 - Automated OSHA compliance auditing and risk assessment
@@ -36,7 +36,7 @@ from src.core.models import Intent
 from src.infrastructure.pdf_generator import generate_sds_pdf
 
 app = FastAPI(
-    title="ChemShield AI — Enterprise Safety & SDS Platform",
+    title="ChemShield AI",
     description="Multi-agent OSHA compliance auditing, PubChem GHS retrieval, and 16-section SDS generation API.",
     version="2.0.0"
 )
@@ -109,6 +109,15 @@ class ChatRequest(BaseModel):
 
 
 @app.get("/", response_class=HTMLResponse)
+async def serve_home():
+    """Public homepage that explains the project."""
+    def _read() -> str:
+        with open(os.path.join("static", "home.html"), encoding="utf-8") as f:
+            return f.read()
+    return HTMLResponse(content=await asyncio.to_thread(_read))
+
+
+@app.get("/app", response_class=HTMLResponse)
 async def serve_index():
     """
     Serve the Single Page Application (SPA) HTML entry point.

@@ -1,37 +1,17 @@
-# ChemShield AI - Chemical Safety & GHS SDS Platform
+# ChemShield AI
 
 **Live demo:** https://chemshield.anujkdotexe.in (usage is limited, and an audit takes about 45 seconds)
 
-ChemShield AI is an enterprise multi-agent safety intelligence platform designed to assist with OSHA HazCom 2012 compliance review, PubChem regulatory retrieval, hardware thermal compatibility checks, and AI-draft 16-section GHS Safety Data Sheet (SDS) authoring for chemical formulations.
+Describe a chemical formulation in plain words. ChemShield checks it against exposure limits and container temperature ratings, explains the problems and drafts a 16 section safety data sheet.
 
 > [!IMPORTANT]
-> **AI Draft Status Notice**: ChemShield AI produces preliminary compliance reports and draft Safety Data Sheets intended exclusively to assist qualified Certified Safety Professionals (CSPs). Generated documents are NOT certified or official regulatory filings and require expert validation prior to operational or compliance use.
+> Reports and data sheets are drafts for a qualified safety professional to review. They are not certified regulatory filings.
 
----
+## How it works
 
-## What ChemShield AI Does and Why
-
-In industrial laboratories, chemical processing facilities, and research institutes, verifying formulation safety against OSHA regulatory permissible exposure limits (PELs) and equipment thermal boundaries is critical to prevent hazardous chemical exposure, thermal container failure, and regulatory non-compliance.
-
-ChemShield AI automates this complex evaluation process by combining vector search (RAG) over OSHA standards, real-time PubChem API queries, container material safety checks via the Model Context Protocol (FastMCP), and LLM reasoning to produce instantaneous compliance reports and draft 16-section Safety Data Sheets in seconds.
-
----
-
-## Tech Stack
-
-- **Core Framework**: Python 3.11 / 3.13, FastAPI, Uvicorn
-- **LLM Reasoning & Authoring**: Google Gemini 3.6 Flash / OpenRouter Multi-Provider Fallback
-- **Agent Architecture**: Modular Asyncio Multi-Agent Execution Framework
-- **Tool Protocol**: Model Context Protocol (FastMCP) for hardware thermal compatibility lookup
-- **Vector Search & Grounding**: ChromaDB (OSHA Standards Vector DB) and Tavily Web Search API
-- **Chemical Data Integration**: PubChem PUG REST API
-- **Caching Layer**: SQLite Two-Tier Semantic & Key-Value Caching (`cache.db`)
-- **Frontend**: Responsive HTML5, Vanilla CSS Design System, ES6+ JavaScript, Server-Sent Events (SSE)
-- **Testing Framework**: Python standard `unittest` and `unittest.IsolatedAsyncioTestCase`
-
----
-
-## Multi-Agent Architecture Overview
+1. A language model picks out chemicals, amounts, containers and temperatures.
+2. An agent chooses which checks to run, reads the results and can test a safer option.
+3. Fixed rules decide the verdict, so the model cannot approve something unsafe on its own.
 
 ```
                         +---------------------------------------+
@@ -60,52 +40,33 @@ ChemShield AI automates this complex evaluation process by combining vector sear
                         +---------------------------------------+
 ```
 
-### Agent Roles:
-1. **Supervisor Agent**: Manages state, entity extraction, intent parsing, ReAct action policy loop (`decide -> act -> observe -> finish`), and final verdict packaging.
-2. **Intelligence Agent**: Queries PubChem PUG REST API for CAS numbers, GHS pictograms, signal words, and hazard statements.
-3. **Chemical Agent**: Queries ChromaDB vector database for OSHA Permissible Exposure Limits (PELs); falls back to Tavily web search if unindexed.
-4. **Hardware Agent**: Executes genuine Model Context Protocol (FastMCP) tool discovery and execution over stdio transport to audit container thermal limits.
-5. **SDS Authoring Agent**: Synthesizes formulation data, PubChem records, and compliance flags into a draft 16-section GHS SDS document with multi-region regulatory compliance (US OSHA, EU REACH/CLP, JP JIS, CA WHMIS, UK GB CLP) and multi-language output (English, Spanish, French, German, Japanese).
-6. **Reflection Agent**: Self-correction loop that validates GHS document completeness and structure before finalization.
+## Features
 
----
+* Verdict of approved, rejected or needs review, with the limit behind each finding
+* Draft safety data sheet with PDF download, for US, EU, Japan, Canada and UK rules
+* Chat that knows the formulation you just checked
+* Live log of what each agent is doing
+* Usage limits for public hosting
 
-## Features List
+## Built with
 
-- **Instant Compliance Auditing**: Evaluates chemical concentrations and container operating temperatures against OSHA regulations in ~1 second.
-- **Multi-Region & Multi-Language SDS Generation**: Generates draft 16-section GHS Safety Data Sheets customizable by regulatory authority (US OSHA, EU REACH, JP JIS, CA WHMIS, UK GB CLP) and output language.
-- **Real-Time Execution Telemetry**: Right-side sidebar tracks entity extraction, multi-agent evaluation, verdict calculation, and SSE streaming log events in real time.
-- **Safety Copilot**: Context-aware RAG-grounded chatbot that automatically incorporates active lab session formulations into safety responses.
-- **Standalone PDF/Print Export**: Isolated print worker renders full-color 16-section GHS SDS documents ready for professional review and PDF export.
-- **Two-Tier SQLite Caching**: Multi-level semantic cache prevents redundant LLM and external API calls.
+Python, FastAPI, Google Gemini with OpenRouter as backup, ChromaDB, Tavily, PubChem, the Model Context Protocol and plain HTML, CSS and JavaScript. Hosted on Vercel.
 
----
+## Run it
 
-## Test Suite & Benchmark Verification
-
-ChemShield AI includes a comprehensive, multi-layered unit test suite and evaluation benchmark:
-
-- `tests/test_all_functions.py`: Verifies GHS rule functions, cache roundtrips, Hardware Agent limits, Chemical Agent evaluations, and Copilot Chat responses.
-- `tests/test_formulations.py`: Evaluates compliance auditing against diverse chemical and hardware formulation scenarios.
-- `tests/test_sds_generation.py`: Verifies PubChem REST API retrieval and 16-section GHS SDS document generation.
-
-### Running Automated Tests
 ```bash
-python -m unittest discover tests -v
+pip install -r requirements.txt
+cp .env.example .env
+python -m src.scripts.ingest
+python run.py
 ```
 
-### Running Evaluation Benchmark Scaffold
+Then open http://127.0.0.1:7860. See [SETUP.md](SETUP.md) and [DEPLOY.md](DEPLOY.md).
+
+## Tests
+
 ```bash
-python -m src.scripts.run_benchmark
+python -m unittest discover tests
 ```
-Evaluates verdict accuracy against golden formulation scenarios in `benchmark_dataset.jsonl` and writes results to `benchmark_results.json`.
 
----
-
-## Setup & Quick Start
-
-For the technical report on model selection and open-source LLM benchmarking results, see [OPEN_SOURCE_LLM_EVALUATION.md](docs/OPEN_SOURCE_LLM_EVALUATION.md).
-
-For the complete catalog of system prompts, agent personas, and prompt security guardrails, see [SYSTEM_PROMPTS.md](docs/SYSTEM_PROMPTS.md).
-
-
+More detail: [system prompts](docs/SYSTEM_PROMPTS.md) and [model comparison](docs/OPEN_SOURCE_LLM_EVALUATION.md).

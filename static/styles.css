@@ -617,7 +617,7 @@ main section[id^="section-"] {
   gap: 8px;
 }
 
-/* title icon — small inline SVG wrapper */
+/* title icon: small inline SVG wrapper */
 .panel-title-icon {
   width: 20px;
   height: 20px;

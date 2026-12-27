@@ -1,5 +1,5 @@
 """
-ChemShield AI — Ragas Benchmarking & Evaluation Harness.
+ChemShield AI: Ragas Benchmarking & Evaluation Harness.
 
 Executes quantitative evaluations across benchmark datasets:
 - Evaluates multi-agent supervisor decisions across test scenarios
@@ -83,7 +83,7 @@ async def run_benchmark() -> None:
     verdict_accuracy = correct_count / len(scenarios) if scenarios else 0.0
     print(f"\n=== Overall Verdict Accuracy: {verdict_accuracy:.1%} ({correct_count}/{len(scenarios)}) ===")
 
-    # temperature param intentionally omitted — deprecated for Gemini 3.6+ thinking models
+    # temperature param intentionally omitted: deprecated for Gemini 3.6+ thinking models
     # per Google July 2026 API docs.
     model_name = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
     llm = ChatGoogleGenerativeAI(model=model_name)

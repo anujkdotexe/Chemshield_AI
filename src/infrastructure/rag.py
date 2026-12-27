@@ -1,5 +1,5 @@
 """
-ChemShield AI — Regulatory Text Vector Retrieval (RAG) Subsystem.
+ChemShield AI: Regulatory Text Vector Retrieval (RAG) Subsystem.
 
 Provides vector similarity search against embedded OSHA 29 CFR 1910 standards,
 NIOSH pocket guides, and ECHA regulations stored in ChromaDB:
@@ -44,7 +44,7 @@ def query_regulations(chemical_name: str, region: str = "US") -> list[str]:
     Query ChromaDB for regulatory text chunks related to the chemical.
 
     Always performs a real vector similarity search against the ChromaDB collection.
-    Cache lookups are handled upstream in chemical_agent Layer 3 — this function
+    Cache lookups are handled upstream in chemical_agent Layer 3, this function
     must always return real RAG results so the rag_context_relevancy metric
     reflects genuine retrieval, not cache hits.
 
