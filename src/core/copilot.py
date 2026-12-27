@@ -92,7 +92,10 @@ async def copilot_chat(
     start_time = time.time()
     logger.info(f"Copilot Chat message received: '{message}'")
 
-    cached_response = get_conversation_cache(message, history)
+    # The answer depends on the formulation too, so it belongs in the cache key;
+    # otherwise one visitor can be served an answer about another's formulation.
+    cache_history = [*history, {"formulation": formulation_context, "audit": audit_summary}]
+    cached_response = get_conversation_cache(message, cache_history)
     if cached_response:
         logger.info("Conversation Cache HIT! Reusing response.")
         latency = round(time.time() - start_time, 3)
@@ -159,7 +162,9 @@ async def copilot_chat(
     messages = [{"role": "system", "content": system_instruction}]
     for turn in history[-10:]:
         if isinstance(turn, dict):
-            messages.append({"role": turn["role"], "content": turn["content"]})
+            # History comes from the browser: never let it supply a system message.
+            role = "assistant" if turn.get("role") == "assistant" else "user"
+            messages.append({"role": role, "content": str(turn.get("content", ""))[:4000]})
         elif isinstance(turn, (list, tuple)) and len(turn) == 2:
             messages.append({"role": "user", "content": turn[0]})
             messages.append({"role": "assistant", "content": turn[1]})
@@ -167,7 +172,7 @@ async def copilot_chat(
 
     try:
         response = await llm_chat(messages, json_mode=False)
-        set_conversation_cache(message, history, response)
+        set_conversation_cache(message, cache_history, response)
         latency = round(time.time() - start_time, 3)
         return {
             "response": response,
@@ -180,7 +185,7 @@ async def copilot_chat(
         logger.error(f"Error generating chat response: {e}")
         latency = round(time.time() - start_time, 3)
         return {
-            "response": f"I apologize, but I encountered an error while processing your request: {e!s}",
+            "response": "I apologize, but I encountered an error while processing your request. Please try again.",
             "latency_seconds": latency,
             "grounding_precision": 0.0,
             "instruction_score": 0.0,
