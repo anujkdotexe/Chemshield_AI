@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>API: ChemShield AI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500&display=swap" />
+  <link rel="stylesheet" href="/static/styles.css?v=5.0.0" />
+</head>
+
+<body>
+  <nav class="top-nav" role="navigation" aria-label="Main navigation">
+    <a class="nav-brand" href="/" style="text-decoration:none;color:inherit">ChemShield AI</a>
+    <div class="nav-links">
+      <a class="nav-link" href="/#audit" style="display:flex;align-items:center;text-decoration:none">Safety Check</a>
+      <a class="nav-link" href="/#sds" style="display:flex;align-items:center;text-decoration:none">Data Sheet</a>
+      <a class="nav-link" href="/#trace" style="display:flex;align-items:center;text-decoration:none">Steps</a>
+      <a class="nav-link" href="/#copilot" style="display:flex;align-items:center;text-decoration:none">Chat</a>
+    </div>
+    <a class="btn-pill-primary" href="/#audit">Run Check <span class="arrow-icon">&#8594;</span></a>
+  </nav>
+
+  <main class="main-content blueprint-bg" role="main">
+    <article class="doc">
+      <div class="result-panel">
+        <h1>API</h1>
+        <p>The site uses these endpoints, and you can call them too. All bodies are JSON. No key is needed. Usage is limited per visitor per minute and for everyone per day.</p>
+
+        <h2>Check a mix</h2>
+        <p><code>POST /api/v1/audit</code> returns the verdict, findings and steps.</p>
+<pre>curl https://chemshield.anujkdotexe.in/api/v1/audit \
+  -H "Content-Type: application/json" \
+  -d '{"user_input": "70% isopropanol and 30% water in a polypropylene bottle at 25°C"}'</pre>
+        <ul>
+          <li><code>user_input</code>: your note, up to 2000 characters</li>
+          <li><code>intent</code>: <code>audit</code> (default), or <code>full</code> to also write a data sheet</li>
+          <li><code>region</code>: <code>US</code> (default), <code>EU</code>, <code>JP</code>, <code>CA</code> or <code>GB</code></li>
+          <li><code>language</code>: <code>en</code> (default), <code>es</code>, <code>fr</code>, <code>de</code> or <code>ja</code></li>
+        </ul>
+
+        <h2>Follow a check as it runs</h2>
+        <p><code>POST /api/v1/stream</code> takes the same fields and sends server sent events: <code>start</code>, <code>log</code>, <code>step</code>, then <code>result</code> or <code>error</code>.</p>
+
+        <h2>Data sheet as PDF</h2>
+        <p><code>POST /api/v1/sds/pdf</code> takes the same fields and returns a PDF.</p>
+
+        <h2>Chat</h2>
+        <p><code>POST /api/v1/chat</code> returns the answer in <code>response</code>.</p>
+        <ul>
+          <li><code>message</code>: your question, up to 2000 characters</li>
+          <li><code>history</code>: earlier turns as <code>{"role", "content"}</code>, up to 20</li>
+          <li><code>formulation_context</code> and <code>audit_summary</code>: optional, the mix you are asking about</li>
+        </ul>
+
+        <h2>Other</h2>
+        <p><code>GET /api/v1/examples</code> lists the example notes. <code>GET /healthz</code> says whether the server is up.</p>
+
+        <h2>Errors</h2>
+        <p>Errors come back as <code>{"detail": "..."}</code>: 400 or 422 for bad input, 429 when a limit is reached and 500 when something fails on the server.</p>
+        <p>What happens to what you send is described on the <a href="/privacy">privacy page</a>.</p>
+      </div>
+    </article>
+  </main>
+
+  <!-- FOOTER -->
+  <footer role="contentinfo">
+    <span class="footer-brand">ChemShield AI</span>
+    <div class="footer-links">
+      <a href="https://github.com/anujkdotexe/Chemshield_AI" target="_blank" rel="noopener">Source code</a>
+      <a href="https://www.anujkdotexe.in" target="_blank" rel="noopener">Portfolio</a>
+      <a href="/api">API</a>
+      <a href="/privacy">Privacy</a>
+      <a href="/terms">Terms</a>
+    </div>
+    <span class="footer-copy" id="footer-copy-text">&#169; 2026 ChemShield AI. Built by Anuj Kondawar.
+      <span class="footer-disclaimer">A portfolio project. Have a qualified safety professional review any result.</span>
+    </span>
+  </footer>
+</body>
+
+</html>

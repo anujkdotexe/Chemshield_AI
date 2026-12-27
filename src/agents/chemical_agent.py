@@ -197,7 +197,7 @@ async def _gemini_chemical_lookup(chemical_name: str, region: str = "US") -> dic
         if data.get("boiling_point_celsius") is not None:
             result["boiling_point"] = float(data["boiling_point_celsius"])
         if data.get("citation"):
-            result["citation"] = f"Gemini chemical knowledge: {data['citation']}"
+            result["citation"] = f"From Gemini, not verified: {data['citation']}"
         if result:
             logger.info(f"[ChemicalAgent] Gemini chemical lookup SUCCESS for '{chemical_name}': {result}")
         return result
@@ -381,7 +381,7 @@ async def check_single_chemical(name: str, conc_str: str, region: str = "US") ->
                 is_compliant=False,
                 status="UNKNOWN",
                 detected_concentration=conc_str,
-                regulatory_limit="Unknown: No regulatory data found in any source",
+                regulatory_limit="No limit found",
                 source_citation="",
                 retrieval_source="unindexed"
             ), False
@@ -404,9 +404,9 @@ async def check_single_chemical(name: str, conc_str: str, region: str = "US") ->
             status="REVIEW_REQUIRED",
             detected_concentration=conc_str or "Not specified",
             regulatory_limit=(
-                f"Limit: {int(limits['ppm'])} ppm TWA" if limits.get("ppm") is not None
-                else f"Limit: {limits['pct']}% by volume"
-            ) + ", concentration value missing, cannot evaluate compliance",
+                f"{limits['ppm']:g} ppm in air" if limits.get("ppm") is not None
+                else f"{limits['pct']:g}% by volume"
+            ) + ". No amount was given, so it cannot be checked.",
             source_citation=citation,
             retrieval_source=retrieval_src
         ), True
@@ -414,7 +414,7 @@ async def check_single_chemical(name: str, conc_str: str, region: str = "US") ->
     # Default: fail-closed (BUG-2 fix: was 'True'/'COMPLIANT')
     is_compliant = False
     status = "REVIEW_REQUIRED"
-    regulatory_limit = f"See {region} regulations"
+    regulatory_limit = f"See {region} rules"
 
     if is_pct and limits.get("pct") is not None and conc_val is not None:
         # Direct comparison: liquid % vs liquid % limit
@@ -425,16 +425,15 @@ async def check_single_chemical(name: str, conc_str: str, region: str = "US") ->
     elif is_pct and limits.get("ppm") is not None and limits.get("pct") is None:
         # Units incompatible: liquid % vs airborne ppm, cannot compare
         regulatory_limit = (
-            f"{int(limits['ppm'])} ppm TWA (airborne inhalation limit): "
-            f"liquid formulation % is a different physical quantity and cannot be directly compared to airborne ppm. "
-            f"Expert safety review required."
+            f"{limits['ppm']:g} ppm in air. A percentage in a liquid cannot be compared with an air limit, "
+            f"so a safety professional needs to check this."
         )
         is_compliant = False
         status = "REVIEW_REQUIRED"
 
     elif is_ppm and limits.get("ppm") is not None and conc_val is not None:
         # Direct comparison: airborne ppm vs airborne ppm limit
-        regulatory_limit = f"{int(limits['ppm'])} ppm TWA"
+        regulatory_limit = f"{limits['ppm']:g} ppm in air (8 hour average)"
         is_compliant = conc_val <= limits["ppm"]
         status = "COMPLIANT" if is_compliant else "NON_COMPLIANT"
 
@@ -446,16 +445,14 @@ async def check_single_chemical(name: str, conc_str: str, region: str = "US") ->
         status = "REVIEW_REQUIRED"
         is_compliant = False
         regulatory_limit = (
-            f"{int(limits['ppm'])} ppm TWA (airborne inhalation limit): "
-            f"detected concentration '{conc_str}' has no unit specifier. "
-            f"Cannot determine if this is airborne ppm or liquid %. Expert review required."
+            f"{limits['ppm']:g} ppm in air. The amount '{conc_str}' has no unit, so it cannot be checked."
         )
 
     else:
         # Limit exists but no compatible comparison path found
         status = "REVIEW_REQUIRED"
         is_compliant = False
-        regulatory_limit = f"Regulatory data found but unit comparison not possible ({retrieval_src})"
+        regulatory_limit = "A limit was found, but its unit does not match the amount given."
 
     return ChemicalFlag(
         chemical_name=name,
@@ -512,11 +509,11 @@ async def run_chemical_agent(state: AgentState) -> AgentState:
     state.chemical_flags = flags
 
     non_compliant = [f.chemical_name for f in flags if not f.is_compliant]
-    obs = f"Evaluated {len(flags)} chemicals. Non-compliant: {non_compliant if non_compliant else 'None'}"
+    obs = f"Checked {len(flags)} chemicals. Needs attention: {', '.join(non_compliant) or 'none'}"
 
     state.add_trace(
         agent="ChemicalComplianceAgent",
-        action=f"OSHA Regulatory Limit Check ({len(flags)} chemicals, 4-layer retrieval)",
+        action="Check exposure limits",
         observation=obs,
         duration_ms=int((time.time() - start_time) * 1000),
         status="warning" if non_compliant else "success"

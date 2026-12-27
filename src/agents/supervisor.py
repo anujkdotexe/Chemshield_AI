@@ -149,7 +149,7 @@ async def run_supervisor(
     and packages final AgentRunResult.
     """
     start_time = time.time()
-    logger.info(f"[Supervisor] Initializing ChemShield AI workflow (intent='{intent}', region='{region}', lang='{language}') for: '{user_input[:60]}'")
+    logger.info(f"[Supervisor] Initializing ChemShield AI workflow (intent='{intent}', region='{region}', lang='{language}')")
 
     # =========================================================================
     # WORKFLOW STAGE 0: FAST-PATH SEMANTIC & SHA-256 CACHE LOOKUP
@@ -165,12 +165,6 @@ async def run_supervisor(
         result = AgentRunResult.model_validate(cached)
         # If user requested SDS ('full'/'sds') but cache only has audit without SDS, upgrade entry using cached data
         if intent in ("full", "sds", "audit_and_sds") and not result.sds_html:
-            if result.compliance_report.overall_approval_status == "REVIEW_REQUIRED":
-                logger.warning("[Supervisor] Cached audit has REVIEW_REQUIRED verdict, skipping SDS upgrade.")
-                result.total_latency_seconds = round(time.time() - start_time, 3)
-                result.compliance_report.cache_status = "SQLite Semantic Cache Hit (Review Required: SDS Suppressed)"
-                return result
-
             logger.info("[Supervisor] Semantic cache HIT for compliance audit! Reusing audit data to generate SDS directly...")
             state = AgentState(user_input=user_input, intent=intent, region=region, language=language)
             comp = result.compliance_report
@@ -198,6 +192,7 @@ async def run_supervisor(
                 await run_reflection_agent(state)
 
             total_latency = round(time.time() - start_time, 3)
+            result.trace = state.trace
             result.sds_document = state.sds_document
             result.sds_html = state.sds_html
             result.reflection_passed = state.reflection_passed
@@ -212,7 +207,7 @@ async def run_supervisor(
 
             return result
         else:
-            logger.info(f"[Supervisor] Cache HIT! Returning cached result for: '{user_input[:60]}'")
+            logger.info("[Supervisor] Cache HIT! Returning a saved result.")
             result.total_latency_seconds = round(time.time() - start_time, 3)
             result.compliance_report.cache_status = "SQLite Semantic Cache Hit"
             return result
@@ -248,10 +243,14 @@ async def run_supervisor(
             chemical_flags=[],
             hardware_flags=[],
             overall_approval_status="REVIEW_REQUIRED",
-            summary="No chemicals or equipment were found. Add names, amounts or containers, or ask an expert to check.",
+            summary=(
+                "No chemicals or equipment were found. Add names, amounts or containers, or ask an expert to check."
+                if extraction_ok else
+                "Your note could not be read because the language model did not answer. Please try again."
+            ),
             metrics=empty_metrics,
             correction_notes=[],
-            boundary_warnings=["No entities extracted from user input."],
+            boundary_warnings=[],
             cache_status="Extraction Failure: Early Exit",
             llm_provider_used=str(_llm_client.LAST_PROVIDER_USED)
         )
@@ -336,7 +335,7 @@ async def run_supervisor(
                 if bp is None:
                     bp = (get_osha_limits(f"{c.name}_{region}") or {}).get("boiling_point")
                 if bp is not None and target_temp >= bp:
-                    boiling_hazards.append(f"{c.name} (bp {bp}°C) heated to {target_temp}°C in {hw.name}, boiling hazard")
+                    boiling_hazards.append(f"{c.name} boils at {bp}°C and would be heated to {target_temp}°C in {hw.name}")
 
     missing_hardware = len(state.hardware) == 0
 
@@ -361,18 +360,19 @@ async def run_supervisor(
     logger.info(f"[Supervisor] Safety Verdict calculated: '{state.overall_status}' ({len(state.chemical_flags)} chemical flags, {len(state.hardware_flags)} hardware flags)")
 
     violation_notes = (
-        # Only proven violations (NON_COMPLIANT or UNSAFE) get the "exceeds limit" message.
+        # Only proven violations (NON_COMPLIANT or UNSAFE) get the "over the limit" message.
         # REVIEW_REQUIRED and UNKNOWN are uncertainty states, not proven violations.
-        [f"{f.chemical_name}: {f.detected_concentration} exceeds limit of {f.regulatory_limit}" for f in state.chemical_flags if getattr(f, "status", "") == "NON_COMPLIANT"] +
-        [f"{f.chemical_name}: Missing or Unknown chemical data, manual expert review required" for f in state.chemical_flags if getattr(f, "status", "") in ("UNKNOWN", "REVIEW_REQUIRED")] +
-        [f"{f.equipment_name}: {f.target_temperature_celsius}C exceeds max {f.max_safe_temperature_celsius}C" for f in state.hardware_flags if not f.is_safe and f.target_temperature_celsius is not None] +
-        [f"{f.equipment_name}: Target temperature is missing, but other checks proceeded." for f in state.hardware_flags if not f.is_safe and f.target_temperature_celsius is None] +
+        [f"{f.chemical_name}: {f.detected_concentration} is over the limit of {f.regulatory_limit}" for f in state.chemical_flags if f.status == "NON_COMPLIANT"] +
+        [f"{f.chemical_name}: could not be checked, so a safety professional should review it" for f in state.chemical_flags if f.status in ("UNKNOWN", "REVIEW_REQUIRED")] +
+        [f"{f.equipment_name}: {f.target_temperature_celsius}°C is above its maximum of {f.max_safe_temperature_celsius}°C" for f in state.hardware_flags if f.status == "UNSAFE"] +
+        [f"{f.equipment_name}: its temperature rating could not be checked" for f in state.hardware_flags if f.status == "REVIEW_REQUIRED" and f.target_temperature_celsius is not None] +
+        [f"{f.equipment_name}: no temperature was given" for f in state.hardware_flags if f.target_temperature_celsius is None] +
         boiling_hazards +
         findings["concerns"]
     )
-    
+
     if missing_hardware:
-        violation_notes.append("Hardware/container is missing, but chemical evaluation proceeded.")
+        violation_notes.append("No container was named, so only the chemicals were checked.")
 
     llm_summary_input = (
         "Violations found:\n" + "\n".join(f"- {n}" for n in violation_notes)
@@ -391,13 +391,23 @@ async def run_supervisor(
         summary = cached_summary
     else:
         logger.info("[Supervisor] Generating safety summary via LLM...")
-        summary = await llm_chat(
-            messages=[
-                {"role": "system", "content": "You are a lab safety officer. Write ONE concise sentence summarising safety findings."},
-                {"role": "user", "content": llm_summary_input}
-            ]
-        )
-        set_summary_cache(violation_notes, summary)
+        try:
+            summary = await llm_chat(
+                messages=[
+                    {"role": "system", "content": (
+                        "You are a lab safety officer. Summarise the safety findings in ONE short sentence "
+                        "of plain everyday English, without em dashes."
+                    )},
+                    {"role": "user", "content": llm_summary_input}
+                ]
+            )
+        except Exception as e:
+            logger.warning(f"[Supervisor] Summary unavailable: {e}")
+            summary = ""
+        if summary:
+            set_summary_cache(violation_notes, summary)
+        else:
+            summary = ". ".join(violation_notes[:3]) + "." if violation_notes else "No problems were found."
 
     # =========================================================================
     # WORKFLOW STAGE 5: GHS SDS AUTHORING & REFLECTION QUALITY AUDIT LOOP

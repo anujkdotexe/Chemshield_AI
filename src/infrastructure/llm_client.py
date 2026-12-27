@@ -175,7 +175,7 @@ async def _gemini_chat(messages: list[dict], json_mode: bool) -> str:
         )
     raw_text = response.text if (response and hasattr(response, "text") and response.text) else ""
     result = raw_text.strip().replace("\u202f", " ").replace("\xa0", " ").replace("\u2011", "-").replace(" \u2014 ", ", ").replace("\u2014", ", ")
-    logger.info(f"[Gemini Response]: {result}")
+    logger.debug(f"[Gemini Response]: {result}")
     return result
 
 
@@ -220,6 +220,6 @@ async def _openrouter_chat(messages: list[dict], json_mode: bool) -> str:
         content = content.removesuffix("```")
         content = content.strip()
         
-    logger.info(f"[OpenRouter Response]: {content}")
+    logger.debug(f"[OpenRouter Response]: {content}")
     return content
 

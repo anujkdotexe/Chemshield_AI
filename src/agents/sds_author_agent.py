@@ -157,14 +157,12 @@ def _build_thermal_warnings(chem_names: list[str], hardware: list) -> str:
                     bp = p.get("boiling_point_c")
                 if bp is not None and target_t >= bp:
                     warnings.append(
-                        f"CRITICAL THERMAL HAZARD: Operating temperature {target_t}°C "
-                        f"EXCEEDS the component boiling point of {c_name.title()} ({bp}°C). "
-                        f"Heating at {target_t}°C creates elevated vapor pressure and overpressurization risk. "
-                        f"Maintain operating temperature below {bp - 10:.0f}°C or use closed condensing systems."
+                        f"HEAT WARNING: {target_t}°C is at or above the boiling point of {c_name.title()} ({bp}°C). "
+                        f"This builds vapour and pressure. Stay below {bp - 10:.0f}°C or use a closed condensing system."
                     )
     if warnings:
         return "\n".join(warnings)
-    return "Store at ambient temperature (15–25°C) in tightly closed containers in a cool, dry, well-ventilated location away from heat and direct sunlight."
+    return "Store tightly closed in a cool, dry, ventilated place, away from heat and direct sunlight."
 
 
 def _build_expert_sections(
@@ -180,196 +178,84 @@ def _build_expert_sections(
     transport_str: str,
     storage_warning_str: str,
     target_region_spec: str,
-    target_lang: str,
 ) -> list[SDSSection]:
     """
-    Synthesizes complete, professional, CSP-grade content for all 16 GHS sections
-    using authoritative domain databases and verified formulation facts.
-    Strictly prevents cross-contamination of unrelated chemicals.
+    The fallback sheet, used when the language model cannot write one.
+
+    It states only what the built in data supports. Anything that would need
+    testing or a registry lookup says so instead of guessing.
     """
     today_str = datetime.datetime.now(datetime.timezone.utc).date().strftime("%B %d, %Y")
-    hazardous_chems = [c.title() for c in chem_names if c.lower().strip() != "water"]
-    haz_names_str = ", ".join(hazardous_chems) if hazardous_chems else "formulation components"
+    hazardous = ", ".join(c.title() for c in chem_names if c.lower().strip() != "water") or "none identified"
+    rcra = "; ".join(
+        f"{c.title()}: {_RCRA_CODES[c.lower().strip()]}" for c in chem_names if c.lower().strip() in _RCRA_CODES
+    ) or "No listed waste code found in our data. Check the local rules."
+    standards = "; ".join(
+        f"{c.title()}: {MASTER_CHEMICAL_DATABASE[c.lower().strip()]['standard']}"
+        for c in chem_names if MASTER_CHEMICAL_DATABASE.get(c.lower().strip(), {}).get("standard")
+    ) or "OSHA 29 CFR 1910.1200 Hazard Communication Standard"
 
-    # Build dynamic RCRA list strictly for present chemicals
-    rcra_entries = []
-    for c in chem_names:
-        c_low = c.lower().strip()
-        if c_low in _RCRA_CODES:
-            rcra_entries.append(f"{c.title()}: EPA RCRA Code {_RCRA_CODES[c_low]}")
-    rcra_str = "; ".join(rcra_entries) if rcra_entries else "Dispose of as hazardous waste under applicable federal/state RCRA D-series (characteristic) codes if criteria are met."
+    section_texts = [
+        f"Product name: {product_name}\n"
+        "Recommended use: laboratory work by trained people.\n"
+        "Responsible party: TO BE COMPLETED BY THE LAB OR MANUFACTURER\n"
+        "Emergency telephone: TO BE COMPLETED. In an emergency, call your local emergency number.\n"
+        "This is a DRAFT written by software. A safety professional must review it before use.",
 
-    # Build dynamic SARA / OSHA specifically regulated references
-    statutes = []
-    for c in chem_names:
-        c_low = c.lower().strip()
-        entry = MASTER_CHEMICAL_DATABASE.get(c_low, {})
-        std = entry.get("standard")
-        if std:
-            statutes.append(f"{c.title()}: {std}")
-    statutes_str = "; ".join(statutes) if statutes else "OSHA 29 CFR 1910.1200 Hazard Communication Standard"
+        f"Signal word: {signal_word}\n"
+        f"Pictograms: {pictogram_codes_str}\n"
+        f"Hazard statements for the ingredients (from PubChem): {ghs_hazards_str}\n"
+        "These describe the pure ingredients. The mixture has not been classified by testing.\n"
+        "Precautions: keep away from heat and flames. Do not breathe vapour. Wear gloves and eye protection.",
 
-    s1 = (
-        f"Product Name: {product_name}\n"
-        f"Recommended Use: Laboratory research and chemical formulation synthesis. Strictly restricted to qualified technical personnel. Not for food, drug, or household application.\n"
-        f"Manufacturer / Responsible Party: [DRAFT DOCUMENT: TO BE COMPLETED BY RESPONSIBLE LAB/MANUFACTURER]\n"
-        f"Address: [TO BE COMPLETED BY RESPONSIBLE FACILITY]\n"
-        f"Emergency Telephone: CHEMTREC 24-Hour Emergency Response: 1-800-424-9300 (USA/Canada) or +1 703-527-3887 (International) / [TO BE VERIFIED AND COMPLETED BY RESPONSIBLE PARTY]\n"
-        f"Compliance Notice: DRAFT DOCUMENT, AI-GENERATED FOR REVIEW PURPOSES ONLY. NOT AN OFFICIAL SDS. "
-        f"Requires review and certification by a qualified Certified Safety Professional (CSP) or industrial hygienist prior to operational deployment."
-    )
+        f"Ingredients:\n{ingredients_sec3_str}",
 
-    s2 = (
-        f"GHS Classification: Hazardous chemical formulation evaluated with reference to {target_region_spec}.\n"
-        f"• GHS Signal Word: {signal_word}\n"
-        f"• GHS Hazard Pictograms: {pictogram_codes_str}\n"
-        f"• Hazard Statements: {ghs_hazards_str}\n"
-        f"• Mixture Classification Basis: Mixture hazard classification is derived from component concentrations and applicable GHS cut-off thresholds. Carcinogenicity classification (Category 1) applies due to presence of regulated component(s) at or above 0.1%. For flammability of aqueous mixtures, component vapor release must be controlled; final mixture packing/flammability classification depends on experimental flash point and sustained combustibility testing.\n\n"
-        f"GHS Precautionary Statements:\n"
-        f"• Prevention: P201: Obtain special instructions before use. P210: Keep away from heat, hot surfaces, sparks, open flames and other ignition sources. No smoking. P260: Do not breathe dust/fume/gas/mist/vapors/spray. P280: Wear protective gloves, protective clothing, eye protection, face protection.\n"
-        f"• Response: P301+P310: IF SWALLOWED: Immediately call a POISON CENTER or doctor. P305+P351+P338: IF IN EYES: Rinse cautiously with water for several minutes. Remove contact lenses if present and easy to do. P308+P313: IF exposed or concerned: Get medical advice/attention.\n"
-        f"• Storage: P403+P235: Store in a well-ventilated place. Keep cool. P405: Store locked up.\n"
-        f"• Disposal: P501: Dispose of contents/container to an approved hazardous waste disposal facility."
-    )
+        "Inhaled: move to fresh air and get medical help if unwell.\n"
+        "On skin: remove contaminated clothing and rinse with water for 15 minutes.\n"
+        "In eyes: rinse with water for 15 minutes and get medical help.\n"
+        "Swallowed: rinse the mouth, do not induce vomiting and call a doctor or poison centre.",
 
-    s3 = (
-        f"Chemical Composition & Verified Ingredients:\n"
-        f"{ingredients_sec3_str}\n\n"
-        f"Authoritative Registry: CAS Registry Numbers verified against PubChem PUG REST API and Master Chemical Regulatory Database. "
-        f"Component concentrations are specified as formulation weight/volume percentages. "
-        f"Occupational exposure limits are not listed in this section, refer exclusively to Section 8."
-    )
+        "Use water spray, foam, dry chemical or carbon dioxide.\n"
+        "Burning material can give off toxic fumes. Firefighters need breathing apparatus and protective clothing.",
 
-    s4 = (
-        f"First-Aid Measures (Source-Referenced Guidance):\n"
-        f"• Inhalation: Move exposed person to fresh air. If breathing is difficult, ensure airway is clear and seek prompt medical attention. If breathing has ceased, trained personnel should administer CPR/artificial respiration.\n"
-        f"• Skin Contact: Immediately flush skin with copious amounts of water for at least 15 minutes while removing contaminated clothing. Wash clothing before reuse. If irritation persists, seek medical advice.\n"
-        f"• Eye Contact: Immediately flush eyes with gently flowing water for at least 15 minutes, holding eyelids open. Remove contact lenses if present and easy to do. Seek immediate medical attention.\n"
-        f"• Ingestion: Do NOT induce vomiting unless specifically directed by medical personnel. Never give anything by mouth to an unconscious person. Rinse mouth with water. Seek emergency medical aid immediately.\n"
-        f"• Symptoms and Effects: Inhalation of solvent vapors may cause central nervous system depression, dizziness, nausea, and respiratory irritation. Chronic exposure to {haz_names_str} may cause severe blood/hematopoietic damage or cancer."
-    )
+        "Clear the area, remove ignition sources and ventilate.\n"
+        "Absorb with an inert material such as sand or vermiculite and seal it in a labelled waste container.\n"
+        "Keep it out of drains and soil.",
 
-    s5 = (
-        "Fire-Fighting Measures:\n"
-        "• Suitable Extinguishing Media: Water spray, alcohol-resistant foam, dry chemical powder, or carbon dioxide (CO2).\n"
-        "• Unsuitable Extinguishing Media: High-volume solid water streams (may scatter flammable organic layer).\n"
-        "• Specific Chemical Hazards: Formulations containing volatile organic components emit flammable vapors that can travel to ignition sources and flash back. Thermal decomposition generates carbon monoxide (CO), carbon dioxide (CO2), and irritating vapors.\n"
-        "• Firefighter Protective Equipment: Wear positive-pressure self-contained breathing apparatus (SCBA) approved by NIOSH/EN standards and full protective turnout gear. Cool fire-exposed closed containers with water spray."
-    )
+        "Use in a fume hood or with good ventilation. Avoid contact with skin and eyes.\n"
+        f"{storage_warning_str}",
 
-    s6 = (
-        "Accidental Release Measures:\n"
-        "• Personal Precautions & PPE: Evacuate non-essential personnel. Eliminate all ignition sources. Ensure adequate ventilation. Personnel involved in cleanup must wear appropriate PPE based on workplace risk assessment (chemical splash goggles, solvent-resistant gloves such as Viton/Silver Shield, and NIOSH organic vapor respiratory protection if vapor concentrations exceed action levels).\n"
-        "• Environmental Precautions: Prevent spilled formulation from entering waterways, sewers, or soil.\n"
-        "• Clean-Up Methods: Absorb spill with non-combustible material (vermiculite, dry sand, earth). Transfer to a sealed, spark-proof, labeled hazardous chemical waste container. Ground all transfer equipment."
-    )
+        f"Exposure limits:\n{exposure_limits_str}\n"
+        "Ventilation: fume hood or local exhaust, with an eyewash station and shower nearby.\n"
+        f"Protection: chemical splash goggles, a lab coat and gloves chosen for {hazardous}.\n"
+        "Use a respirator if air levels can exceed the limits.",
 
-    s7 = (
-        f"Handling Precautions: Use only in a certified chemical fume hood or with adequate local exhaust ventilation. Avoid contact with skin, eyes, and clothing. Keep away from heat, sparks, open flames, and hot surfaces. Take precautionary measures against static discharges (ground/bond containers during transfer). Wash thoroughly after handling.\n\n"
-        f"Storage & Thermal Constraints:\n{storage_warning_str}\n\n"
-        f"Store locked up in tightly closed original containers in a cool, dry, well-ventilated, explosion-proof chemical storage area (15–25°C). Keep away from incompatible materials, direct sunlight, and heat sources."
-    )
+        f"Ingredient data. The mixture itself has not been tested.\n• {physical_props_str}",
 
-    s8 = (
-        f"Occupational Exposure Limits:\n{exposure_limits_str}\n\n"
-        f"Engineering Controls: Use appropriate local exhaust ventilation / chemical fume hood designed and operated in accordance with applicable laboratory ventilation requirements (e.g., ANSI/AIHA Z9.5). Eyewash stations and emergency deluge safety showers must be readily accessible in the immediate work area.\n\n"
-        f"Personal Protective Equipment (PPE) Guidance (Subject to Workplace Risk Assessment):\n"
-        f"• Respiratory Protection: Where exposure assessment demonstrates airborne concentrations exceed applicable action levels or PELs, use a NIOSH-approved respirator with organic vapor/particulate cartridges (OV/P100), or supplied-air respirator in accordance with 29 CFR 1910.134.\n"
-        f"• Hand Protection: Solvent-resistant protective gloves selected for breakthrough time against {haz_names_str} (e.g., Viton, Silver Shield/4H, or heavy-duty nitrile where evaluated). Inspect before use; change immediately if contaminated.\n"
-        f"• Eye/Face Protection: Chemical splash safety goggles conforming to ANSI Z87.1, complemented by a full face shield when handling open volumes.\n"
-        f"• Skin & Body Protection: Impervious chemical-resistant lab coat or apron. Closed-toe chemical-resistant footwear."
-    )
+        "Stable under normal conditions.\n"
+        "Avoid heat, flames, sparks and strong oxidising agents. Check the ingredient data sheets for other incompatibilities.",
 
-    s9 = (
-        f"Physical and Chemical Properties (Component vs Mixture Characterization):\n"
-        f"• {physical_props_str}\n"
-        f"• Appearance: Clear liquid / formulation solution\n"
-        f"• Odor: Characteristic solvent / aromatic odor\n"
-        f"• pH: Not determined / Not applicable for biphasic aqueous-organic mixture\n"
-        f"• Flammability: Flammable component present; mixture vapor flammability depends on temperature and concentration\n"
-        f"• Auto-Ignition Temperature: Component dependent\n"
-        f"• Decomposition Temperature: Stable under normal laboratory conditions"
-    )
+        f"Cancer classifications for the ingredients:\n{carcinogen_str}\n"
+        "Other health effects of this mixture have not been determined. See the hazard statements in section 2.",
 
-    s10 = (
-        "Stability and Reactivity:\n"
-        "• Chemical Reactivity: No hazardous reaction expected under normal ambient handling conditions. Vapors from volatile components may form explosive mixtures with air.\n"
-        "• Chemical Stability: Thermally stable when stored under recommended conditions (15–25°C in sealed containers).\n"
-        "• Possibility of Hazardous Reactions: Hazardous polymerization will not occur. Violent reaction or rapid exotherm possible with strong oxidizing agents.\n"
-        "• Conditions to Avoid: Heat, open flames, sparks, hot surfaces, static electricity, direct sunlight, and temperatures approaching component boiling points.\n"
-        "• Incompatible Materials: Strong oxidizing agents, strong reducing agents, concentrated acids, halogens, alkali metals.\n"
-        "• Hazardous Decomposition Products: Carbon monoxide (CO), carbon dioxide (CO2), irritating toxic organic fumes."
-    )
+        "Not determined for this mixture. Keep it out of drains, water and soil.",
 
-    s11 = (
-        f"Toxicological Information & Health Hazards:\n"
-        f"• Acute Toxicity: Based on component data, inhalation of vapors causes central nervous system depression, headache, and dizziness. Acute toxicity classification depends on component concentration thresholds.\n"
-        f"• Skin Corrosion / Irritation: Causes skin irritation and defatting on repeated contact.\n"
-        f"• Serious Eye Damage / Irritation: Causes serious eye irritation with redness and tearing.\n"
-        f"• Carcinogenicity Registry Ratings (Ingredients Present):\n  {carcinogen_str}\n"
-        f"• Germ Cell Mutagenicity: Regulated mutagenic components present at >0.1% impart Category 1B mutagenicity classification.\n"
-        f"• Specific Target Organ Toxicity (STOT):\n"
-        f"  - Single Exposure: Category 3 (Respiratory tract irritation, narcotic effects).\n"
-        f"  - Repeated Exposure: Category 1 (Damage to blood, bone marrow, and nervous system on prolonged exposure for {haz_names_str}).\n"
-        f"• Aspiration Hazard: Category 1 (May be fatal if swallowed and enters airways if low viscosity hydrocarbon component is present)."
-    )
+        f"Dispose of it as hazardous chemical waste through a licensed service.\nUS waste codes: {rcra}",
 
-    s12 = (
-        "Ecological Information:\n"
-        "• Ecotoxicity: Formulation contains component(s) toxic to aquatic life. Ecotoxicity classification is derived from component aquatic toxicity data (LC50/EC50) and concentration cut-offs.\n"
-        "• Persistence and Degradability: Biodegradability varies by component; aromatic hydrocarbons degrade moderately in aerobic conditions.\n"
-        "• Bioaccumulative Potential: Low to moderate bioaccumulation potential based on component log Kow values.\n"
-        "• Mobility in Soil: Volatile organic components evaporate rapidly; water-soluble components migrate into groundwater.\n"
-        "• Other Adverse Effects: Prevent material from entering surface waterways, municipal storm drains, or sanitary sewers."
-    )
+        f"Estimate from the ingredients: {transport_str}\n"
+        "Confirm the classification with a shipping specialist before transport.",
 
-    s13 = (
-        f"Disposal Considerations:\n"
-        f"• Waste Treatment Methods: Do not dispose of waste into municipal sewers, sink drains, or onto the ground. Dispose of surplus and non-recyclable solutions to a licensed hazardous waste management facility.\n"
-        f"• EPA RCRA Hazardous Waste Regulations (Applicable Components):\n  {rcra_str}\n"
-        f"• Contaminated Packaging: Empty containers retain product residue and vapor; do not cut, weld, or puncture. Dispose of containers as hazardous chemical waste."
-    )
+        f"Prepared with reference to {target_region_spec}.\n"
+        f"Rules that name these ingredients: {standards}\n"
+        "Inventory listings and reporting duties have not been checked.",
 
-    s14 = (
-        f"Transport Information (Mixture vs Component Evaluation):\n"
-        f"• Component-Derived Classification: {transport_str}\n"
-        f"• Proper Shipping Description: FLAMMABLE LIQUID, TOXIC, N.O.S. (contains {haz_names_str}) or BENZENE MIXTURE (if classified flammable under 49 CFR / IMDG).\n"
-        f"• Note on Mixture Transport: For aqueous mixtures containing flammable liquids, transport classification depends on experimental flash point and sustained combustibility testing under the UN Manual of Tests and Criteria. If testing indicates non-sustained combustibility, mixture may be non-regulated.\n"
-        f"• Special Transport Precautions: Transport in secure, upright, closed containers. Protect from heat, static, and mechanical shocks."
-    )
-
-    s15 = (
-        f"Regulatory Information:\n"
-        f"• Regulatory Reference: This SDS was prepared with reference to {target_region_spec}.\n"
-        f"• US Federal Regulations:\n"
-        f"  - TSCA (Toxic Substances Control Act): All components in this formulation are listed on the TSCA 8(b) Chemical Inventory.\n"
-        f"  - SARA Title III Section 302/304: Complies with EPCRA extremely hazardous substance reporting thresholds.\n"
-        f"  - SARA Title III Section 311/312 (Hazard Categories): Acute Health Hazard, Chronic Health Hazard, Fire Hazard.\n"
-        f"  - SARA Title III Section 313 (Toxic Chemical Release Inventory): SARA 313 reportable components present: {haz_names_str}.\n"
-        f"  - OSHA Specifically Regulated Substances: {statutes_str}.\n"
-        f"• US State Regulations:\n"
-        f"  - California Proposition 65: WARNING, Contains chemical(s) known to the State of California to cause cancer and birth defects or other reproductive harm ({haz_names_str}).\n"
-        f"  - State Right-to-Know Acts: Regulated under PA, NJ, MA, and IL hazardous substance registries.\n"
-        f"• Note: This AI-generated document is a review draft and does not constitute a legal certification of regulatory compliance."
-    )
-
-    s16 = (
-        f"Other Information:\n"
-        f"• NFPA 704 Diamond Hazard Ratings (Estimated): Health: 3 (Severe Hazard), Flammability: 3 (Ignites at ambient temps), Instability: 0 (Stable), Special: None.\n"
-        f"• HMIS Rating (Estimated): Health: 3* (Chronic Hazard), Flammability: 3, Physical Hazard: 0, Personal Protection: H (Goggles, Gloves, Apron, Vapor Respirator).\n"
-        f"• Revision Date: {today_str} | Document Version: 3.0.0 (OSHA HazCom / GHS Rev. 7 Alignment).\n"
-        f"• Legal & Safety Disclaimer: DRAFT DOCUMENT, AI-GENERATED FOR EXPERT REVIEW PURPOSES ONLY. This Safety Data Sheet has been compiled using automated multi-agent chemical regulatory data retrieval. The information provided is believed to be accurate at the date of compilation but does not constitute an authoritative legal warranty. A qualified Certified Safety Professional (CSP) or industrial hygienist must inspect, validate, and certify this document prior to operational deployment."
-    )
-
-    section_texts = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16]
-    sections = []
-    for (num, title), text in zip(SDS_SECTION_TITLES, section_texts):
-        sections.append(SDSSection(
-            section_number=num,
-            title=title,
-            content=text
-        ))
-    return sections
+        f"Revision date: {today_str}\n"
+        "Draft written by ChemShield AI. It is not a certified safety data sheet and needs review by a safety professional.",
+    ]
+    return [
+        SDSSection(section_number=num, title=title, content=text)
+        for (num, title), text in zip(SDS_SECTION_TITLES, section_texts, strict=True)
+    ]
 
 
 def _parse_llm_sections(raw_text: str) -> list[SDSSection] | None:
@@ -445,10 +331,11 @@ async def run_sds_author_agent(state: AgentState) -> AgentState:
             for pic in p_data.get("ghs_pictogram_codes", []):
                 all_pictograms.add(pic)
 
-    if not all_pictograms:
-        all_pictograms.add("GHS07")
-
-    signal_word = determine_overall_signal_word(state.pubchem_data)
+    has_hazard_data = any(
+        p.get("signal_word") or p.get("hazard_statements")
+        for p in state.pubchem_data.values() if isinstance(p, dict)
+    )
+    signal_word = determine_overall_signal_word(state.pubchem_data) if has_hazard_data else "NOT DETERMINED"
 
     # Section 3: Verified CAS numbers from MASTER_CHEMICAL_DATABASE, PHYSICAL_PROPERTIES, then PubChem
     ingredient_cas_list = []
@@ -543,8 +430,8 @@ async def run_sds_author_agent(state: AgentState) -> AgentState:
                 if stmt and stmt not in ghs_hazards_from_pubchem:
                     ghs_hazards_from_pubchem.append(stmt)
 
-    ghs_hazards_str = "; ".join(ghs_hazards_from_pubchem) if ghs_hazards_from_pubchem else "Refer to individual component SDS"
-    pictogram_codes_str = ", ".join(sorted(all_pictograms)) if all_pictograms else "GHS07"
+    ghs_hazards_str = "; ".join(ghs_hazards_from_pubchem) if ghs_hazards_from_pubchem else "none found. Check the ingredient data sheets."
+    pictogram_codes_str = ", ".join(sorted(all_pictograms)) if all_pictograms else "none found"
 
     # Pre-generate expert sections as authoritative baseline
     expert_sections = _build_expert_sections(
@@ -560,7 +447,6 @@ async def run_sds_author_agent(state: AgentState) -> AgentState:
         transport_str=transport_str,
         storage_warning_str=storage_warning_str,
         target_region_spec=target_region_spec,
-        target_lang=target_lang,
     )
 
     # Prompt LLM for structured 16 sections, all context is dynamically derived
@@ -598,8 +484,11 @@ async def run_sds_author_agent(state: AgentState) -> AgentState:
         "7. Section 11 MUST include Carcinogen Registry Data for ingredients present, do NOT mention unrelated chemicals.\n"
         "8. Section 13 MUST list RCRA codes ONLY for ingredients present in Section 3.\n"
         "9. Section 14 MUST state mixture transport classification.\n"
-        "10. Section 15 MUST cite statutory frameworks with reference to {target_region_spec}.\n"
-        "11. Section 16 MUST state revision date, document version, and CSP draft disclaimer.\n\n"
+        f"10. Section 15 MUST cite statutory frameworks with reference to {target_region_spec}.\n"
+        "11. Section 16 MUST state revision date, document version, and CSP draft disclaimer.\n"
+        "12. Write short plain sentences. No markdown and no em dashes. If something is not in the data above "
+        "(inventory listings, reporting duties, ratings, test results), say it has not been determined. "
+        "Do not give any emergency telephone number.\n\n"
         f"Return ONLY a JSON array of exactly 16 objects, written in {target_lang}.\n"
         "Schema: [{\"section_number\": int (1-16), \"title\": \"string\", \"content\": \"detailed section text\"}]\n"
     )
@@ -655,7 +544,8 @@ async def run_sds_author_agent(state: AgentState) -> AgentState:
         revision_date=datetime.datetime.now(datetime.timezone.utc).date().strftime("%B %d, %Y"),
         sections=sections,
         pictogram_codes=list(all_pictograms),
-        signal_word=signal_word
+        signal_word=signal_word,
+        standard=target_region_spec,
     )
     state.sds_document = sds_doc
 
@@ -698,13 +588,13 @@ async def run_sds_author_agent(state: AgentState) -> AgentState:
         )
     except Exception as e:
         logger.error(f"[SDSAuthorAgent] HTML rendering failed: {e}")
-        state.sds_html = f"<h3>Error rendering SDS HTML: {e}</h3>"
+        state.sds_html = "<h3>The data sheet could not be displayed. Please try again.</h3>"
 
     duration = int((time.time() - start_time) * 1000)
     state.add_trace(
         agent="SDSAuthoringAgent",
         action="Write the data sheet",
-        observation=f"Generated SDS Document with {len(sds_doc.sections)} sections. Signal Word: {signal_word}",
+        observation=f"Wrote {len(sds_doc.sections)} sections. Signal word: {signal_word}.",
         duration_ms=duration,
         status="success"
     )

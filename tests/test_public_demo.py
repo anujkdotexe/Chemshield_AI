@@ -1,15 +1,21 @@
 """Checks for the protections needed when the app is publicly hosted."""
 
 import asyncio
+import os
+import subprocess
+import sys
 import unittest
 import unittest.mock
 from unittest.mock import AsyncMock, patch
 
 from fastapi.testclient import TestClient
 
+from src.agents import reflection_agent, sds_author_agent
 from src.api import limits, server
 from src.core import copilot
 from src.core.logger import logger
+from src.core.models import ExtractedChemical
+from src.core.state import AgentState
 
 
 class TestPublicDemo(unittest.TestCase):
@@ -27,6 +33,29 @@ class TestPublicDemo(unittest.TestCase):
             self.assertIn('id="home-view"', page)
             self.assertIn('class="app-layout hidden"', page)
             self.assertNotIn("\u2014", page)
+
+    def test_text_pages_and_footer_links(self):
+        home = self.client.get("/").text
+        for path, heading in (("/api", "<h1>API</h1>"), ("/privacy", "<h1>Privacy</h1>"), ("/terms", "<h1>Terms of use</h1>")):
+            self.assertIn(f'href="{path}"', home)
+            self.assertIn(heading, self.client.get(path).text)
+
+    def test_swagger_is_off_in_production(self):
+        code = "from src.api.server import app; print(app.docs_url, app.redoc_url, app.openapi_url)"
+        out = subprocess.run([sys.executable, "-c", code], env={**os.environ, "ENV": "production"},
+                             capture_output=True, text=True, check=True).stdout
+        self.assertEqual(out.strip().splitlines()[-1], "None None None")
+
+    def test_fallback_data_sheet_passes_the_proofread_without_made_up_claims(self):
+        state = AgentState(user_input="x", chemicals=[ExtractedChemical(name="Ethanol", concentration="70%"),
+                                                      ExtractedChemical(name="Water", concentration="30%")])
+        with patch.object(sds_author_agent, "llm_chat", AsyncMock(side_effect=RuntimeError("down"))):
+            asyncio.run(sds_author_agent.run_sds_author_agent(state))
+        asyncio.run(reflection_agent.run_reflection_agent(state))
+        self.assertEqual(state.reflection_notes, [])
+        text = " ".join(s.content for s in state.sds_document.sections)
+        for claim in ("CHEMTREC", "Proposition 65", "TSCA", "Category 1", "BENZENE", "NFPA"):
+            self.assertNotIn(claim, text)
 
     def test_health(self):
         self.assertEqual(self.client.get("/healthz").status_code, 200)

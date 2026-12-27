@@ -172,9 +172,10 @@ class SDSDocument(BaseModel):
     """Full 16-section GHS Safety Data Sheet data model."""
     product_name: str
     revision_date: str
-    prepared_by: str = "ChemShield AI Multi-Agent Platform"
+    prepared_by: str = "ChemShield AI (software draft)"
     sections: list[SDSSection] = Field(default_factory=list)
     pictogram_codes: list[str] = Field(default_factory=list)
+    standard: str = "OSHA HazCom 2012"
     signal_word: str = "WARNING"
 
 

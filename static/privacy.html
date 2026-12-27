@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy: ChemShield AI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500&display=swap" />
+  <link rel="stylesheet" href="/static/styles.css?v=5.0.0" />
+</head>
+
+<body>
+  <nav class="top-nav" role="navigation" aria-label="Main navigation">
+    <a class="nav-brand" href="/" style="text-decoration:none;color:inherit">ChemShield AI</a>
+    <div class="nav-links">
+      <a class="nav-link" href="/#audit" style="display:flex;align-items:center;text-decoration:none">Safety Check</a>
+      <a class="nav-link" href="/#sds" style="display:flex;align-items:center;text-decoration:none">Data Sheet</a>
+      <a class="nav-link" href="/#trace" style="display:flex;align-items:center;text-decoration:none">Steps</a>
+      <a class="nav-link" href="/#copilot" style="display:flex;align-items:center;text-decoration:none">Chat</a>
+    </div>
+    <a class="btn-pill-primary" href="/#audit">Run Check <span class="arrow-icon">&#8594;</span></a>
+  </nav>
+
+  <main class="main-content blueprint-bg" role="main">
+    <article class="doc">
+      <div class="result-panel">
+        <h1>Privacy</h1>
+        <p class="updated">Last updated 27 December 2026</p>
+        <p>ChemShield AI is a portfolio project by Anuj Kondawar. There are no accounts, no advertising, no analytics scripts and no cookies set by this site. Please do not type personal or confidential information into it.</p>
+
+        <h2>What is sent to other services</h2>
+        <ul>
+          <li><strong>Google Gemini</strong> receives your note, the findings and the data needed to write the data sheet. In chat it receives your question, up to 10 earlier messages, and the first 500 characters and summary of your last check.</li>
+          <li><strong>OpenRouter</strong> receives the same text when Gemini is unavailable. It passes it to a free model run by another company.</li>
+          <li><strong>Tavily</strong>, a web search service, receives the names of chemicals or equipment that are not in the built in list, as read from your note or question.</li>
+          <li><strong>PubChem</strong>, run by the US National Library of Medicine, receives chemical names.</li>
+        </ul>
+        <p>Each service handles what it receives under its own terms, which may let it keep the text or use it to improve its models.</p>
+
+        <h2>What is stored</h2>
+        <ul>
+          <li><strong>Saved answers.</strong> Results, data sheets, looked up limits and chat replies are saved in a temporary database on the server, so the same request does not have to run again. They are reused for up to 30 days and are lost when the server is replaced.</li>
+          <li><strong>Logs.</strong> The server logs the chemicals and equipment it found, the steps it took, results and errors. Error messages can include parts of what you typed. The host, Vercel, also records requests, including your IP address.</li>
+          <li><strong>Usage limits.</strong> Your IP address is held in server memory to count your requests. It is not written to a database and is cleared within a day or when the server restarts.</li>
+        </ul>
+
+        <h2>In your browser</h2>
+        <p>Your results and chat stay in the open page and are gone when you reload it. Fonts load from Google Fonts, so Google sees your IP address when the page loads.</p>
+
+        <h2>Questions</h2>
+        <p>Open an issue on <a href="https://github.com/anujkdotexe/Chemshield_AI/issues" target="_blank" rel="noopener">GitHub</a> (issues are public) or use the contact details on the <a href="https://www.anujkdotexe.in" target="_blank" rel="noopener">portfolio</a>.</p>
+      </div>
+    </article>
+  </main>
+
+  <!-- FOOTER -->
+  <footer role="contentinfo">
+    <span class="footer-brand">ChemShield AI</span>
+    <div class="footer-links">
+      <a href="https://github.com/anujkdotexe/Chemshield_AI" target="_blank" rel="noopener">Source code</a>
+      <a href="https://www.anujkdotexe.in" target="_blank" rel="noopener">Portfolio</a>
+      <a href="/api">API</a>
+      <a href="/privacy">Privacy</a>
+      <a href="/terms">Terms</a>
+    </div>
+    <span class="footer-copy" id="footer-copy-text">&#169; 2026 ChemShield AI. Built by Anuj Kondawar.
+      <span class="footer-disclaimer">A portfolio project. Have a qualified safety professional review any result.</span>
+    </span>
+  </footer>
+</body>
+
+</html>

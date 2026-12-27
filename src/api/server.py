@@ -35,10 +35,15 @@ from src.core.logger import logger
 from src.core.models import Intent
 from src.infrastructure.pdf_generator import generate_sds_pdf
 
+# Swagger and ReDoc are for local development only; visitors get the /api page.
+_DOCS_ON = os.getenv("ENV", "development") != "production"
 app = FastAPI(
     title="ChemShield AI",
-    description="Multi-agent OSHA compliance auditing, PubChem GHS retrieval, and 16-section SDS generation API.",
-    version="2.0.0"
+    description="Chemical safety checks and draft safety data sheets.",
+    version="2.0.0",
+    docs_url="/docs" if _DOCS_ON else None,
+    redoc_url="/redoc" if _DOCS_ON else None,
+    openapi_url="/openapi.json" if _DOCS_ON else None,
 )
 
 ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", "http://localhost:7860,http://127.0.0.1:7860").split(",")
@@ -127,6 +132,26 @@ async def serve_index():
     return HTMLResponse("<h1>ChemShield AI is starting up...</h1>")
 
 
+def _page(name: str) -> HTMLResponse:
+    with open(os.path.join("static", name), encoding="utf-8") as f:
+        return HTMLResponse(f.read())
+
+
+@app.get("/api", include_in_schema=False)
+async def api_page():
+    return _page("api.html")
+
+
+@app.get("/privacy", include_in_schema=False)
+async def privacy_page():
+    return _page("privacy.html")
+
+
+@app.get("/terms", include_in_schema=False)
+async def terms_page():
+    return _page("terms.html")
+
+
 _EXAMPLE_SCENARIOS = {
     "rejected_benzene": {
         "title": "REJECTED: Benzene + Unsafe Soda Lime Glass",
@@ -147,6 +172,10 @@ _EXAMPLE_SCENARIOS = {
     "typo_auto_correct": {
         "title": "Auto Correction: Fuzzy Match (benzen -> Benzene)",
         "input": "Note: Contains 6% benzen. Heated to 50°C in a borosilicate glass beaker.",
+    },
+    "cas_number_input": {
+        "title": "CAS number",
+        "input": "Formulation: CAS 71-43-2 at 0.5 ppm in 99.9% Water. Store at 25°C in a polypropylene container.",
     },
 }
 
@@ -198,6 +227,12 @@ async def audit_endpoint(req: AuditRequest):
         raise HTTPException(status_code=500, detail=GENERIC_ERROR)
     finally:
         logger.removeHandler(handler)
+
+
+@app.post("/api/v1/stream", dependencies=[Depends(enforce_usage_limit)])
+async def stream_audit_post(req: AuditRequest):
+    """The same stream as the GET route, with the note in the body so it stays out of URLs."""
+    return await stream_audit_endpoint(req.user_input, req.intent, req.region, req.language)
 
 
 @app.get("/api/v1/stream", dependencies=[Depends(enforce_usage_limit)])
@@ -367,7 +402,7 @@ async def download_sds_pdf(req: AuditRequest):
         if result.compliance_report.boundary_warnings:
             warning_notes.extend(result.compliance_report.boundary_warnings)
         if not result.reflection_passed:
-            warning_notes.append("Automated reflection review flagged compliance items. Expert CSP review required.")
+            warning_notes.append("The automatic proofread found gaps in this sheet. A safety professional must check it.")
 
         seen = set()
         unique_notes = []

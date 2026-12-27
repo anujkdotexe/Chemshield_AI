@@ -1,966 +1,549 @@
-/* ─── ChemShield AI: Frontend Application ────────────────────────────────── */
+/* ChemShield AI: browser code */
 
 document.addEventListener('DOMContentLoaded', () => {
+  const $ = id => document.getElementById(id);
 
-  // ── Session context (shared across sections) ──────────────────────────────
-  // Holds the last audited formulation + audit summary so the Copilot can
-  // reference it without the user re-typing anything.
-  const session = {
-    formulation:      null,
-    auditSummary:     null,
-    lastAuditResult:  null,
-  };
+  // The mix behind the results on screen. Chat and PDF download use it.
+  const session = { run: null, chatContext: null, auditSummary: null, lastResult: null };
 
-  // ── DOM refs ──────────────────────────────────────────────────────────────
-  const formulationInput  = document.getElementById('formulation-input');
-  const cardRunBtn        = document.getElementById('card-run-btn');
-  const cardRunLabel      = document.getElementById('card-run-label');
-  const globalRunBtn      = document.getElementById('global-run-btn');
-  const runStatusChip     = document.getElementById('run-status-chip');
-  const scenariosRow      = document.getElementById('scenarios-row');
-  const charCount         = document.getElementById('char-count');
-  const generateSdsBtn    = document.getElementById('generate-sds-btn');
-  const onboardingBanner  = document.getElementById('onboarding-banner');
-  const onboardingClose   = document.getElementById('onboarding-close-btn');
-  const retrievalLegend   = document.getElementById('retrieval-legend');
-  const flagsHelpText     = document.getElementById('flags-help-text');
-
-  // Incomplete Formulation Modal refs
-  const incompleteModalOverlay = document.getElementById('incomplete-modal-overlay');
-  const incompleteIssuesList   = document.getElementById('incomplete-issues-list');
-  const incompleteOkBtn        = document.getElementById('incomplete-modal-ok-btn');
-  const incompleteRiskBtn      = document.getElementById('incomplete-modal-risk-btn');
-
-  // Audit section
-  const metricsGrid       = document.getElementById('metrics-grid');
-  const verdictBanner     = document.getElementById('verdict-banner');
-  const auditResultsGrid  = document.getElementById('audit-results-grid');
-  const summaryText       = document.getElementById('summary-text');
-  const flagsContainer    = document.getElementById('flags-container');
-  const logStream         = document.getElementById('log-stream');
-  const mvLatency         = document.getElementById('mv-latency');
-  const mvRag             = document.getElementById('mv-rag');
-  const mvTools           = document.getElementById('mv-tools');
-  const mvReflect         = document.getElementById('mv-reflect');
-
-  // SDS section
-  const sdsHtmlWrapper    = document.getElementById('sds-html-wrapper');
-  const sdsMvSections     = document.getElementById('sds-mv-sections');
-  const sdsMvReflect      = document.getElementById('sds-mv-reflect');
-  const sdsMvIters        = document.getElementById('sds-mv-iters');
-  const printSdsBtn       = document.getElementById('print-sds-btn');
-
-  // Trace section
-  const traceList         = document.getElementById('trace-list');
-  const traceMvSteps      = document.getElementById('trace-mv-steps');
-  const traceMvAgents     = document.getElementById('trace-mv-agents');
-  const traceMvSuccess    = document.getElementById('trace-mv-success');
-  const traceMvAvg        = document.getElementById('trace-mv-avg');
-
-  // Copilot section
-  const chatBox           = document.getElementById('chat-box');
-  const chatInput         = document.getElementById('chat-input');
-  const sendChatBtn       = document.getElementById('send-chat-btn');
-  const contextBanner     = document.getElementById('context-banner');
-  const contextBannerText = document.getElementById('context-banner-text');
-  const contextClearBtn   = document.getElementById('context-clear-btn');
-
-  // Sidebar Telemetry & Step Tracker refs
-  const sidebarLiveDot    = document.getElementById('sidebar-live-dot');
-  const stepExtract       = document.getElementById('step-extract');
-  const stepAudit         = document.getElementById('step-audit');
-  const stepVerdict       = document.getElementById('step-verdict');
-  const stepSds           = document.getElementById('step-sds');
-
-  const badgeExtract      = document.getElementById('badge-extract');
-  const badgeAudit        = document.getElementById('badge-audit');
-  const badgeVerdict      = document.getElementById('badge-verdict');
-  const badgeSds          = document.getElementById('badge-sds');
-
-  // SDS Popup Worker Modal refs
-  const sdsModalOverlay   = document.getElementById('sds-modal-overlay');
-  const modalSdsBody      = document.getElementById('modal-sds-body');
-  const modalPrintBtn     = document.getElementById('modal-print-btn');
-  const modalCloseBtn     = document.getElementById('modal-close-btn');
+  const formulationInput = $('formulation-input');
+  const cardRunBtn       = $('card-run-btn');
+  const cardRunLabel     = $('card-run-label');
+  const globalRunBtn     = $('global-run-btn');
+  const generateSdsBtn   = $('generate-sds-btn');
+  const runStatusChip    = $('run-status-chip');
+  const charCount        = $('char-count');
+  const verdictBanner    = $('verdict-banner');
+  const summaryText      = $('summary-text');
+  const flagsContainer   = $('flags-container');
+  const sdsWrapper       = $('sds-html-wrapper');
+  const printSdsBtn      = $('print-sds-btn');
+  const traceList        = $('trace-list');
+  const chatBox          = $('chat-box');
+  const chatInput        = $('chat-input');
+  const sendChatBtn      = $('send-chat-btn');
+  const contextBanner    = $('context-banner');
+  const sdsModal         = $('sds-modal-overlay');
+  const modalSdsBody     = $('modal-sds-body');
+  const modalPrintBtn    = $('modal-print-btn');
+  const missingModal     = $('incomplete-modal-overlay');
 
   let chatHistory = [];
-  let scenarioMap = {};
-  let activeEventSource = null;
-  let pendingSdsAction = null;
+  let running = false;
+  let pendingSheet = null;
 
-  // ── Formulation Completeness Evaluator ──────────────────────────────────
-  function evaluateFormulationCompleteness(text, auditResult = null) {
-    const issues = [];
-    const lower = text.toLowerCase();
-
-    // Check 1: Prior audit result flags if available for the same formulation text
-    if (auditResult && auditResult.compliance_report && auditResult.compliance_report.chemical_flags) {
-      auditResult.compliance_report.chemical_flags.forEach(f => {
-        if (!f.detected_concentration || f.detected_concentration === 'Not specified' || f.detected_concentration === 'null') {
-          issues.push(`Chemical <strong>${f.chemical_name}</strong> has no specified concentration. GHS mixture classification cut-offs require explicit concentration (% w/w or ppm).`);
-        }
-      });
-    }
-
-    // Check 2: Direct heuristic pattern analysis on input text
-    const commonChems = [
-      'benzene', 'toluene', 'acetone', 'methanol', 'ethanol', 'isopropanol', 'ipa',
-      'chloroform', 'formaldehyde', 'sulfuric acid', 'hydrochloric acid', 'nitric acid',
-      'sodium hydroxide', 'phenol', 'dichloromethane', 'methylene chloride', 'hexane',
-      'diethyl ether', 'tetrahydrofuran', 'thf', 'acetonitrile', 'xylene', 'ammonia'
-    ];
-
-    const detectedChems = commonChems.filter(c => lower.includes(c));
-    const hasUnits = /([0-9]+(?:\.[0-9]+)?\s*(%|ppm|mg\/l|g\/l|wt%|vol%|m|mm|mol|mg|g|ml|l))/i.test(text);
-
-    if (detectedChems.length > 0 && !hasUnits && issues.length === 0) {
-      detectedChems.forEach(c => {
-        const capitalized = c.charAt(0).toUpperCase() + c.slice(1);
-        issues.push(`Chemical <strong>${capitalized}</strong>: No concentration detected in input (e.g. missing percentage '%' or 'ppm').`);
-      });
-    }
-
-    if (detectedChems.length === 0 && !hasUnits && text.length > 0 && issues.length === 0) {
-      issues.push(`Unquantified formulation: No quantifiable chemical concentrations or standard laboratory formulation parameters detected.`);
-    }
-
-    return {
-      isComplete: issues.length === 0,
-      issues: issues
-    };
+  function esc(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
   }
 
-  function showIncompleteWarningModal(issues, onProceedRisk) {
-    if (!incompleteModalOverlay || !incompleteIssuesList) return;
-    incompleteIssuesList.innerHTML = issues.map(iss => `
-      <div class="incomplete-issue-item">
-        <span class="incomplete-issue-dot">&#9888;</span>
-        <span>${iss}</span>
-      </div>
-    `).join('');
-
-    pendingSdsAction = onProceedRisk;
-    incompleteModalOverlay.classList.remove('hidden');
+  function flashInput(colour) {
+    formulationInput.focus();
+    formulationInput.style.borderColor = colour;
+    setTimeout(() => { formulationInput.style.borderColor = ''; }, 2000);
   }
 
-  if (incompleteOkBtn) {
-    incompleteOkBtn.addEventListener('click', () => {
-      if (incompleteModalOverlay) incompleteModalOverlay.classList.add('hidden');
-      pendingSdsAction = null;
-      if (formulationInput) {
-        formulationInput.focus();
-        formulationInput.style.borderColor = 'var(--partial)';
-        setTimeout(() => { formulationInput.style.borderColor = ''; }, 2000);
-      }
-    });
-  }
-
-  if (incompleteRiskBtn) {
-    incompleteRiskBtn.addEventListener('click', () => {
-      if (incompleteModalOverlay) incompleteModalOverlay.classList.add('hidden');
-      if (typeof pendingSdsAction === 'function') {
-        const action = pendingSdsAction;
-        pendingSdsAction = null;
-        action();
-      }
-    });
-  }
-
-  if (incompleteModalOverlay) {
-    incompleteModalOverlay.addEventListener('click', (e) => {
-      if (e.target === incompleteModalOverlay) {
-        incompleteModalOverlay.classList.add('hidden');
-        pendingSdsAction = null;
-      }
-    });
-  }
-
-  // ── Step tracker status helper ───────────────────────────────────────────
-  function resetTracker(intent = 'audit') {
-    [stepExtract, stepAudit, stepVerdict, stepSds].forEach(el => {
-      if (el) el.className = 'tracker-step';
-    });
-    [badgeExtract, badgeAudit, badgeVerdict, badgeSds].forEach(el => {
-      if (el) el.textContent = '--';
-    });
-    if (badgeSds && intent === 'audit') {
-      badgeSds.textContent = 'Skipped';
-    }
-  }
-
-  function setStepStatus(stepEl, badgeEl, status, label) {
-    if (!stepEl) return;
-    stepEl.className = `tracker-step ${status}`;
-    if (badgeEl) badgeEl.textContent = label || (status === 'running' ? 'Active' : status === 'complete' ? 'Done' : '--');
-  }
-
-  // ── Load scenario presets from API ───────────────────────────────────────
-  fetch('/api/v1/examples')
-    .then(r => r.ok ? r.json() : Promise.reject(r.status))
-    .then(data => { scenarioMap = data; })
-    .catch(() => {
-      scenarioMap = {
-        rejected_benzene:  { input: 'Formula B: 94% Water, 6% Benzene. Heat the mixture to 120°C in a soda-lime glass beaker.' },
-        approved_ipa:      { input: 'Mix 70% Isopropanol and 30% Water. Store in a polypropylene container at 25°C.' },
-        partial_toluene:   { input: 'Formulation: 500 ppm Toluene, 800 ppm Acetone. Heated to 90°C in a polypropylene container.' },
-        chloroform_web:    { input: 'Formula X: 50% Chloroform. Store at 25°C in a borosilicate glass beaker.' },
-        typo_auto_correct: { input: 'Note: Contains 6% benzen. Heated to 50°C in a borosilicate glass beaker.' },
-        cas_number_input:  { input: 'Formulation: CAS 71-43-2 at 0.5 ppm in 99.9% Water. Store at 25°C in a polypropylene container.' },
-      };
-    });
-
-  scenariosRow.querySelectorAll('.scenario-chip').forEach(chip => {
-    chip.addEventListener('click', () => {
-      scenariosRow.querySelectorAll('.scenario-chip').forEach(c => c.classList.remove('active'));
-      chip.classList.add('active');
-      const key = chip.dataset.key;
-      if (scenarioMap[key]) formulationInput.value = scenarioMap[key].input;
-      updateCharCount();
-    });
-  });
-
-  // ── Char counter ─────────────────────────────────────────────────────────
-  const MAX_CHARS = 2000;
-  function updateCharCount() {
-    const len = formulationInput.value.length;
-    if (charCount) {
-      charCount.textContent = `${len} / ${MAX_CHARS}`;
-      charCount.style.color = len > MAX_CHARS * 0.9 ? 'var(--rejected)' : 'var(--text-muted)';
-    }
-  }
-  if (formulationInput) formulationInput.addEventListener('input', updateCharCount);
-
-  // ── Onboarding banner dismiss ────────────────────────────────────────────
-  const ONBOARDING_KEY = 'chemshield_onboarding_dismissed';
-  if (onboardingBanner) {
-    if (localStorage.getItem(ONBOARDING_KEY)) {
-      onboardingBanner.style.display = 'none';
-    }
-    if (onboardingClose) {
-      onboardingClose.addEventListener('click', () => {
-        onboardingBanner.style.display = 'none';
-        localStorage.setItem(ONBOARDING_KEY, '1');
-      });
-    }
-  }
-
-  // ── Generate SDS shortcut button ─────────────────────────────────────────
-  if (generateSdsBtn) {
-    generateSdsBtn.addEventListener('click', () => {
-      const text = formulationInput ? formulationInput.value.trim() : '';
-      if (!text) {
-        if (formulationInput) {
-          formulationInput.style.borderColor = 'var(--rejected)';
-          formulationInput.focus();
-          setTimeout(() => { formulationInput.style.borderColor = ''; }, 1800);
-        }
-        return;
-      }
-
-      // Check formulation completeness before generating SDS
-      const check = evaluateFormulationCompleteness(text, session.lastAuditResult);
-      if (!check.isComplete) {
-        showIncompleteWarningModal(check.issues, () => {
-          runAudit(text, 'full');
-          activateSection('sds');
-        });
-        return;
-      }
-
-      runAudit(text, 'full');
-      activateSection('sds');
-    });
-  }
-
-  // ── Copilot suggestion chips ──────────────────────────────────────────────
-  const suggestionChips = document.querySelectorAll('.suggestion-chip');
-  const chatInputEl = document.getElementById('chat-input');
-  suggestionChips.forEach(chip => {
-    chip.addEventListener('click', () => {
-      if (chatInputEl) {
-        chatInputEl.value = chip.dataset.q || '';
-        chatInputEl.focus();
-        // Auto-send if copilot section is active
-        const copilotSection = document.getElementById('section-copilot');
-        if (copilotSection && !copilotSection.classList.contains('hidden')) {
-          document.getElementById('send-chat-btn')?.click();
-        }
-      }
-    });
-  });
-
-  // ── Navigation ────────────────────────────────────────────────────────────
-  const NAV_LINKS = document.querySelectorAll('.nav-link[data-section]');
-  const SECTIONS  = document.querySelectorAll('main section[id^="section-"]');
+  // ── Tabs ──────────────────────────────────────────────────────────────────
+  const tabs = document.querySelectorAll('.nav-link[data-section]');
+  const sections = document.querySelectorAll('main section[id^="section-"]');
 
   function showHome(show) {
-    document.getElementById('home-view')?.classList.toggle('hidden', !show);
-    document.querySelector('.app-layout')?.classList.toggle('hidden', show);
+    $('home-view').classList.toggle('hidden', !show);
+    document.querySelector('.app-layout').classList.toggle('hidden', show);
   }
 
-  document.getElementById('nav-home')?.addEventListener('click', e => {
-    e.preventDefault();
-    NAV_LINKS.forEach(btn => {
-      btn.classList.remove('active');
-      btn.setAttribute('aria-selected', false);
-    });
-    showHome(true);
-    window.scrollTo(0, 0);
-  });
-
-  globalRunBtn?.addEventListener('click', () => {
-    if (!document.getElementById('home-view')?.classList.contains('hidden')) activateSection('audit');
-  });
-
-  function activateSection(id) {
-    const scrollPos = window.scrollY;
-    NAV_LINKS.forEach(btn => {
+  function markTabs(id) {
+    tabs.forEach(btn => {
       const active = btn.dataset.section === id;
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-selected', active);
     });
-    SECTIONS.forEach(sec => sec.classList.toggle('hidden', sec.id !== `section-${id}`));
+  }
+
+  function activateSection(id) {
+    markTabs(id);
+    sections.forEach(sec => sec.classList.toggle('hidden', sec.id !== `section-${id}`));
     showHome(false);
-    window.scrollTo({ top: scrollPos, behavior: 'instant' });
+    history.replaceState(null, '', `#${id}`);
     // On phones the form fills the screen, so bring the chosen tab into view.
     if (window.matchMedia('(max-width: 900px)').matches) {
       if (id === 'audit') window.scrollTo({ top: 0, behavior: 'instant' });
-      else document.getElementById(`section-${id}`)?.scrollIntoView({ behavior: 'instant' });
+      else $(`section-${id}`).scrollIntoView({ behavior: 'instant' });
     }
   }
 
-  NAV_LINKS.forEach(btn => btn.addEventListener('click', (e) => {
-    e.preventDefault();
-    activateSection(btn.dataset.section);
-  }));
+  tabs.forEach(btn => btn.addEventListener('click', () => activateSection(btn.dataset.section)));
 
-  document.querySelectorAll('.process-tile[data-goto]').forEach(tile => {
-    tile.addEventListener('click', () => activateSection(tile.dataset.goto));
-    tile.addEventListener('keydown', e => {
-      if (e.key === 'Enter' || e.key === ' ') activateSection(tile.dataset.goto);
+  $('nav-home').addEventListener('click', e => {
+    e.preventDefault();
+    markTabs(null);
+    history.replaceState(null, '', '/');
+    showHome(true);
+    window.scrollTo(0, 0);
+  });
+
+  // ── Examples and character count ─────────────────────────────────────────
+  let examples = {};
+  fetch('/api/v1/examples')
+    .then(r => r.ok ? r.json() : Promise.reject(r.status))
+    .then(data => { examples = data; })
+    .catch(() => {});
+
+  document.querySelectorAll('.scenario-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      const example = examples[chip.dataset.key];
+      if (!example) return;
+      document.querySelectorAll('.scenario-chip').forEach(c => c.classList.toggle('active', c === chip));
+      formulationInput.value = example.input;
+      updateCharCount();
     });
   });
 
-  async function downloadSdsPdf() {
-    const text = (formulationInput && formulationInput.value.trim()) || session.formulation || '';
+  const MAX_CHARS = 2000;
+  formulationInput.maxLength = MAX_CHARS;
+  function updateCharCount() {
+    const len = formulationInput.value.length;
+    charCount.textContent = `${len} / ${MAX_CHARS}`;
+    charCount.style.color = len > MAX_CHARS * 0.9 ? 'var(--rejected)' : 'var(--text-muted)';
+  }
+  formulationInput.addEventListener('input', updateCharCount);
+
+  // ── Missing details warning before a data sheet ──────────────────────────
+  const COMMON_CHEMICALS = [
+    'benzene', 'toluene', 'acetone', 'methanol', 'ethanol', 'isopropanol',
+    'chloroform', 'formaldehyde', 'sulfuric acid', 'hydrochloric acid', 'nitric acid',
+    'sodium hydroxide', 'phenol', 'dichloromethane', 'methylene chloride', 'hexane',
+    'diethyl ether', 'tetrahydrofuran', 'acetonitrile', 'xylene', 'ammonia',
+  ];
+
+  function missingDetails(text) {
+    const issues = [];
+    const last = session.lastResult;
+    if (last && session.run && session.run.text === text) {
+      last.compliance_report.chemical_flags.forEach(f => {
+        if (!f.detected_concentration || ['Not specified', 'null'].includes(f.detected_concentration)) {
+          issues.push(`No amount is given for ${f.chemical_name}.`);
+        }
+      });
+    }
+    const hasAmount = /[0-9]+(?:\.[0-9]+)?\s*(%|ppm|mg\/l|g\/l|wt%|vol%|mm|mol|m|mg|g|ml|l)/i.test(text);
+    if (!issues.length && !hasAmount) {
+      const found = COMMON_CHEMICALS.filter(c => text.toLowerCase().includes(c));
+      found.forEach(c => issues.push(`No amount is given for ${c}.`));
+      if (!found.length) issues.push('No amounts were found, such as 6% or 500 ppm.');
+    }
+    return issues;
+  }
+
+  function closeMissing() {
+    missingModal.classList.add('hidden');
+    pendingSheet = null;
+  }
+
+  $('incomplete-modal-ok-btn').addEventListener('click', () => {
+    closeMissing();
+    flashInput('var(--partial)');
+  });
+  $('incomplete-modal-risk-btn').addEventListener('click', () => {
+    const action = pendingSheet;
+    closeMissing();
+    if (action) action();
+  });
+  missingModal.addEventListener('click', e => { if (e.target === missingModal) closeMissing(); });
+
+  // ── Starting a check ─────────────────────────────────────────────────────
+  function start(wantSheet) {
+    if (running) return;
+    const text = formulationInput.value.trim();
     if (!text) {
-      alert('Please enter or run a formulation audit first.');
+      if (!$('home-view').classList.contains('hidden')) activateSection('audit');
+      flashInput('var(--rejected)');
       return;
     }
+    const intent = wantSheet || /\bsds\b|safety data sheet/i.test(text) ? 'full' : 'audit';
+    const go = () => {
+      activateSection(wantSheet ? 'sds' : 'audit');
+      runCheck(text, intent);
+    };
+    const issues = intent === 'full' ? missingDetails(text) : [];
+    if (!issues.length) return go();
+    $('incomplete-issues-list').innerHTML = issues.map(issue => `
+      <div class="incomplete-issue-item">
+        <span class="incomplete-issue-dot">&#9888;</span><span>${esc(issue)}</span>
+      </div>`).join('');
+    pendingSheet = go;
+    missingModal.classList.remove('hidden');
+  }
 
-    const origText = printSdsBtn ? printSdsBtn.textContent : 'Print / Save as PDF';
-    if (printSdsBtn) { printSdsBtn.disabled = true; printSdsBtn.textContent = 'Generating PDF...'; }
-    if (modalPrintBtn) { modalPrintBtn.disabled = true; modalPrintBtn.textContent = 'Generating PDF...'; }
+  cardRunBtn.addEventListener('click', () => start(false));
+  globalRunBtn.addEventListener('click', () => start(false));
+  generateSdsBtn.addEventListener('click', () => start(true));
 
-    const regionEl = document.getElementById('select-region');
-    const langEl = document.getElementById('select-language');
-    const region = regionEl ? regionEl.value : 'US';
-    const language = langEl ? langEl.value : 'en';
+  // ── Progress list ────────────────────────────────────────────────────────
+  const STEPS = ['extract', 'audit', 'verdict', 'sds'];
+  const BADGES = { running: 'Active', complete: 'Done', failed: 'Failed' };
 
+  function setStep(name, state, label) {
+    $(`step-${name}`).className = `tracker-step ${state}`;
+    $(`badge-${name}`).textContent = label || BADGES[state] || '--';
+  }
+
+  // Everything before `name` is done, `name` is in progress.
+  function advanceTo(name) {
+    STEPS.slice(0, STEPS.indexOf(name)).forEach(step => setStep(step, 'complete'));
+    setStep(name, 'running');
+  }
+
+  // A step is only marked done when the server says the next one has begun.
+  function followLog(message) {
+    if (message.includes('[Supervisor] Extracted')) advanceTo('audit');
+    else if (message.includes('Safety Verdict calculated')) advanceTo('verdict');
+    else if (message.includes('Dispatching SDSAuthorAgent') || message.includes('to generate SDS')) advanceTo('sds');
+  }
+
+  function setRunning(on, intent) {
+    running = on;
+    [cardRunBtn, globalRunBtn, generateSdsBtn, $('select-region'), $('select-language')]
+      .forEach(el => { el.disabled = on; });
+    cardRunLabel.textContent = !on ? 'Check safety' : intent === 'full' ? 'Writing the data sheet...' : 'Checking...';
+    $('sidebar-live-dot').classList.toggle('active', on);
+    if (on) {
+      runStatusChip.textContent = 'Running';
+      runStatusChip.className = 'status-chip chip-PARTIAL loading-pulse';
+    }
+  }
+
+  // ── Run a check and read the event stream ────────────────────────────────
+  async function errorText(res) {
+    const body = await res.json().catch(() => ({}));
+    return typeof body.detail === 'string' ? body.detail : 'The request could not be completed. Please try again.';
+  }
+
+  async function runCheck(text, intent) {
+    const run = { text, region: $('select-region').value, language: $('select-language').value };
+    setRunning(true, intent);
+    clearResults(intent);
+    STEPS.forEach(step => setStep(step, ''));
+    if (intent !== 'full') setStep('sds', '', 'Not asked');
+    setStep('extract', 'running');
+
+    try {
+      const res = await fetch('/api/v1/stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_input: text, intent, region: run.region, language: run.language }),
+      });
+      if (!res.ok) throw new Error(await errorText(res));
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let result = null;
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const frames = buffer.split('\n\n');
+        buffer = frames.pop();
+        for (const frame of frames) {
+          const event = frame.match(/^event: (.*)$/m)?.[1];
+          const data = frame.match(/^data: (.*)$/m)?.[1];
+          if (!data) continue;
+          const payload = JSON.parse(data);
+          if (event === 'log') followLog(payload.message);
+          if (event === 'error') throw new Error(payload.error);
+          if (event === 'result') result = payload;
+        }
+      }
+      if (!result) throw new Error('The connection closed before the result arrived. Please try again.');
+      renderResults(result, run);
+    } catch (err) {
+      showFailure(err instanceof TypeError ? 'Could not reach the server. Check your connection and try again.' : err.message);
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  function clearResults(intent) {
+    session.lastResult = null;
+    printSdsBtn.hidden = true;
+    verdictBanner.classList.add('hidden');
+    summaryText.textContent = 'Checking...';
+    flagsContainer.innerHTML = '<div class="empty-state">Checking each item...</div>';
+    sdsWrapper.innerHTML = `<p class="empty-state">${intent === 'full' ? 'Writing the data sheet...' : 'Checking the mix...'}</p>`;
+    modalSdsBody.innerHTML = '';
+    traceList.innerHTML = '<div class="empty-state">Working...</div>';
+  }
+
+  function showFailure(message) {
+    STEPS.forEach(step => {
+      if ($(`step-${step}`).classList.contains('running')) setStep(step, 'failed');
+    });
+    summaryText.textContent = message;
+    flagsContainer.innerHTML = '<div class="empty-state">Nothing yet.</div>';
+    sdsWrapper.innerHTML = `<p class="empty-state">${esc(message)}</p>`;
+    traceList.innerHTML = '<div class="empty-state">The check did not finish.</div>';
+    runStatusChip.className = 'status-chip chip-REJECTED';
+    runStatusChip.textContent = 'Failed';
+  }
+
+  // ── Show the result ──────────────────────────────────────────────────────
+  const VERDICTS = {
+    APPROVED:        ['APPROVED', 'Approved'],
+    REJECTED:        ['REJECTED', 'Rejected'],
+    REVIEW_REQUIRED: ['PARTIAL', 'Needs expert review'],
+  };
+
+  function addList(parent, title, items) {
+    if (!items || !items.length) return;
+    const heading = document.createElement('strong');
+    heading.className = 'summary-heading';
+    heading.textContent = title;
+    const list = document.createElement('ul');
+    list.className = 'summary-list';
+    items.forEach(item => {
+      const li = document.createElement('li');
+      li.textContent = item;
+      list.appendChild(li);
+    });
+    parent.append(heading, list);
+  }
+
+  function renderResults(result, run) {
+    const report = result.compliance_report;
+    const [kind, label] = VERDICTS[report.overall_approval_status] || VERDICTS.REVIEW_REQUIRED;
+
+    session.run = run;
+    session.lastResult = result;
+    session.chatContext = run.text;
+    session.auditSummary = report.summary.slice(0, 1000);
+    updateContextBanner();
+
+    STEPS.slice(0, 3).forEach(step => setStep(step, 'complete'));
+    if (result.sds_html) setStep('sds', 'complete');
+    else setStep('sds', '', 'Not asked');
+
+    verdictBanner.className = `verdict-banner ${kind} fade-in`;
+    verdictBanner.textContent = label;
+    runStatusChip.className = `status-chip chip-${kind}`;
+    runStatusChip.textContent = label;
+
+    // textContent only from here: this is model output
+    summaryText.textContent = report.summary;
+    addList(summaryText, 'Please check', [...(report.correction_notes || []), ...(report.boundary_warnings || [])]);
+    addList(summaryText, 'Changes that would pass', report.verified_alternatives);
+    addList(summaryText, 'Suggestions', report.agent_recommendations);
+
+    flagsContainer.innerHTML = '';
+    report.chemical_flags.forEach(c => {
+      const state = c.is_compliant ? ['APPROVED', 'Within limit']
+        : c.status === 'NON_COMPLIANT' ? ['REJECTED', 'Over limit'] : ['PARTIAL', 'Needs review'];
+      flagsContainer.appendChild(flagRow('Chemical', c.chemical_name, `Limit: ${c.regulatory_limit}`,
+        c.detected_concentration || 'No amount', state, c.source_citation));
+    });
+    report.hardware_flags.forEach(h => {
+      const state = h.is_safe ? ['APPROVED', 'Safe']
+        : h.status === 'UNSAFE' ? ['REJECTED', 'Too hot'] : ['PARTIAL', 'Needs review'];
+      flagsContainer.appendChild(flagRow('Equipment', h.equipment_name,
+        `Maximum temperature: ${h.max_safe_temperature_celsius ? h.max_safe_temperature_celsius + '°C' : 'unknown'}`,
+        h.target_temperature_celsius != null ? `${h.target_temperature_celsius}°C` : 'No temperature', state, ''));
+    });
+    if (!flagsContainer.children.length) flagsContainer.innerHTML = '<div class="empty-state">Nothing to list.</div>';
+
+    renderSheet(result.sds_html);
+    renderSteps(result.trace || []);
+  }
+
+  function flagRow(tag, name, limit, amount, [chip, chipLabel], citation) {
+    const row = document.createElement('div');
+    row.className = 'flag-row';
+    let source = '';
+    if (citation) {
+      const url = citation.match(/https?:\/\/\S+/)?.[0];
+      source = url
+        ? `<div class="flag-citation"><a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Source: ${esc(new URL(url).hostname)}</a></div>`
+        : `<div class="flag-citation">${esc(citation)}</div>`;
+    }
+    row.innerHTML = `
+      <div class="flag-row-left">
+        <span class="flag-type-tag">${esc(tag)}</span>
+        <div>
+          <div class="flag-name">${esc(name)}</div>
+          <div class="flag-limit">${esc(limit)}</div>
+          ${source}
+        </div>
+      </div>
+      <div class="flag-row-right">
+        <span class="flag-conc">${esc(amount)}</span>
+        <span class="status-chip chip-${chip}">${esc(chipLabel)}</span>
+      </div>`;
+    return row;
+  }
+
+  function sheetFrame(container, html) {
+    const frame = document.createElement('iframe');
+    frame.setAttribute('sandbox', 'allow-same-origin');
+    frame.title = 'Safety data sheet';
+    frame.className = 'sds-frame';
+    frame.srcdoc = html;
+    container.innerHTML = '';
+    container.appendChild(frame);
+  }
+
+  function renderSheet(html) {
+    if (html) {
+      printSdsBtn.hidden = false;
+      sheetFrame(sdsWrapper, html);
+      sheetFrame(modalSdsBody, html);
+      sdsModal.classList.remove('hidden');
+      return;
+    }
+    sdsWrapper.innerHTML = `
+      <div class="sds-offer">
+        <p>The check is done. You can also make a 16 section safety data sheet for this mix.</p>
+        <button class="btn-pill-primary" id="make-sheet-now">Make data sheet <span class="arrow-icon">&#8594;</span></button>
+      </div>`;
+    $('make-sheet-now').addEventListener('click', () => start(true));
+  }
+
+  const AGENT_NAMES = {
+    Supervisor: 'Coordinator', Agent: 'Agent',
+    ChemicalComplianceAgent: 'Chemical check', HardwareComplianceAgent: 'Equipment check',
+    IntelligenceAgent: 'PubChem lookup', SDSAuthoringAgent: 'Data sheet writer', ReflectionAgent: 'Proofreader',
+  };
+  const STEP_STATES = { success: ['APPROVED', 'Done'], warning: ['PARTIAL', 'Check'], error: ['REJECTED', 'Failed'] };
+
+  function renderSteps(trace) {
+    traceList.innerHTML = trace.length ? '' : '<div class="empty-state">No steps recorded.</div>';
+    trace.forEach(step => {
+      const [chip, label] = STEP_STATES[step.status] || STEP_STATES.error;
+      const row = document.createElement('div');
+      row.className = 'trace-row fade-in';
+      row.innerHTML = `
+        <span class="trace-dot ${esc(step.status)}"></span>
+        <span class="trace-agent">${esc(AGENT_NAMES[step.agent] || step.agent)}</span>
+        <span class="trace-action">${esc(step.action)}</span>
+        <span class="status-chip chip-${chip}">${label}</span>
+        <span class="trace-obs">${esc(step.observation)}</span>`;
+      traceList.appendChild(row);
+    });
+  }
+
+  // ── Data sheet download and popup ────────────────────────────────────────
+  async function downloadPdf() {
+    const run = session.run;
+    if (!run) return;
+    const buttons = [printSdsBtn, modalPrintBtn];
+    buttons.forEach(b => { b.disabled = true; b.textContent = 'Making the PDF...'; });
     try {
       const res = await fetch('/api/v1/sds/pdf', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_input: text, intent: 'full', region: region, language: language })
+        body: JSON.stringify({ user_input: run.text, intent: 'full', region: run.region, language: run.language }),
       });
-
-      if (!res.ok) throw new Error(`Server returned status ${res.status}`);
-
-      const blob = await res.blob();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `GHS_SDS_${Date.now()}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.URL.revokeObjectURL(url);
+      if (!res.ok) throw new Error(await errorText(res));
+      const url = URL.createObjectURL(await res.blob());
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = res.headers.get('Content-Disposition')?.match(/filename="(.+?)"/)?.[1] || 'safety_data_sheet.pdf';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
     } catch (err) {
-      console.error('PDF Endpoint download error:', err);
-      alert('Failed to generate PDF document: ' + err.message);
+      alert('The PDF could not be made. ' + err.message);
     } finally {
-      if (printSdsBtn) { printSdsBtn.disabled = false; printSdsBtn.textContent = origText; }
-      if (modalPrintBtn) { modalPrintBtn.disabled = false; modalPrintBtn.textContent = 'Download PDF'; }
+      buttons.forEach(b => { b.disabled = false; b.textContent = 'Download PDF'; });
     }
   }
+  printSdsBtn.addEventListener('click', downloadPdf);
+  modalPrintBtn.addEventListener('click', downloadPdf);
+  $('modal-close-btn').addEventListener('click', () => sdsModal.classList.add('hidden'));
+  sdsModal.addEventListener('click', e => { if (e.target === sdsModal) sdsModal.classList.add('hidden'); });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    sdsModal.classList.add('hidden');
+    closeMissing();
+  });
 
-  function printStandaloneSds() {
-    const sdsHtml = (modalSdsBody && modalSdsBody.innerHTML) || (sdsHtmlWrapper && sdsHtmlWrapper.innerHTML);
-    if (!sdsHtml || sdsHtml.includes('empty-state')) {
-      alert('Please generate a GHS SDS document first.');
-      return;
-    }
-
-    const printWin = window.open('', '_blank');
-    if (printWin) {
-      printWin.document.write(sdsHtml);
-      printWin.document.close();
-      setTimeout(() => {
-        printWin.focus();
-        printWin.print();
-      }, 300);
-    }
-  }
-
-  if (printSdsBtn) {
-    printSdsBtn.addEventListener('click', downloadSdsPdf);
-  }
-
-  if (modalCloseBtn) {
-    modalCloseBtn.addEventListener('click', () => {
-      if (sdsModalOverlay) sdsModalOverlay.classList.add('hidden');
-    });
-  }
-
-  if (sdsModalOverlay) {
-    sdsModalOverlay.addEventListener('click', (e) => {
-      if (e.target === sdsModalOverlay) {
-        sdsModalOverlay.classList.add('hidden');
-      }
-    });
-  }
-
-  if (modalPrintBtn) {
-    modalPrintBtn.addEventListener('click', downloadSdsPdf);
-  }
-
-  // ── Trigger run ───────────────────────────────────────────────────────────
-  function triggerRun() {
-    const text = formulationInput.value.trim();
-    if (!text) {
-      formulationInput.style.borderColor = 'var(--rejected)';
-      formulationInput.focus();
-      setTimeout(() => { formulationInput.style.borderColor = ''; }, 1800);
-      return;
-    }
-    
-    // Automatically detect if user wants an SDS
-    const lowerText = text.toLowerCase();
-    let intent = 'audit';
-    if (lowerText.includes('sds') || lowerText.includes('safety data sheet')) {
-      intent = 'full';
-    }
-
-    if (intent === 'full' || intent === 'sds') {
-      const check = evaluateFormulationCompleteness(text, session.lastAuditResult);
-      if (!check.isComplete) {
-        showIncompleteWarningModal(check.issues, () => {
-          runAudit(text, intent);
-        });
-        return;
-      }
-    }
-    
-    runAudit(text, intent);
-  }
-
-  if (cardRunBtn)   cardRunBtn.addEventListener('click', triggerRun);
-  if (globalRunBtn) globalRunBtn.addEventListener('click', triggerRun);
-
-  // ── Loading state ─────────────────────────────────────────────────────────
-  function setRunning(running, intent = 'audit') {
-    const regionEl = document.getElementById('select-region');
-    const langEl = document.getElementById('select-language');
-    [cardRunBtn, globalRunBtn, regionEl, langEl].filter(Boolean).forEach(b => { b.disabled = running; });
-    if (running) {
-      if (cardRunLabel) cardRunLabel.textContent = (intent === 'sds' || intent === 'full' ? 'Writing the data sheet...' : 'Checking...');
-      if (runStatusChip) {
-        runStatusChip.textContent = 'Running';
-        runStatusChip.className = 'status-chip chip-PARTIAL loading-pulse';
-      }
-      if (sidebarLiveDot) sidebarLiveDot.classList.add('active');
-      resetTracker(intent);
-      setStepStatus(stepExtract, badgeExtract, 'running', 'Active');
-    } else {
-      if (cardRunLabel) cardRunLabel.textContent = 'Check safety';
-      if (runStatusChip) {
-        runStatusChip.className = 'status-chip chip-NEUTRAL';
-        runStatusChip.textContent = 'Ready';
-      }
-      if (sidebarLiveDot) sidebarLiveDot.classList.remove('active');
-    }
-  }
-
-  // ── Append log line ───────────────────────────────────────────────────────
-  function appendLog(el, text) {
-    if (!el) return;
-    const line = document.createElement('div');
-    line.className = 'log-line';
-    const lower = text.toLowerCase();
-    if (lower.includes('error') || lower.includes('fail'))      line.classList.add('error');
-    else if (lower.includes('warn'))                            line.classList.add('warn');
-    else if (lower.includes('success') || lower.includes('complete') || lower.includes('approved')) line.classList.add('success');
-    else if (lower.includes('info') || lower.includes('initializ') || lower.includes('[supervisor]') || lower.includes('[chemical') || lower.includes('[hardware') || lower.includes('[sds') || lower.includes('[reflect') || lower.includes('[intel')) line.classList.add('info');
-    line.textContent = text;
-    el.appendChild(line);
-    el.scrollTop = el.scrollHeight;
-  }
-
-  function clearLog(el) {
-    if (el) el.innerHTML = '';
-  }
-
-  // ── Main audit runner: SSE ────────────────────────────────────────────────
-  function runAudit(text, intent = 'audit') {
-    if (activeEventSource) { activeEventSource.close(); activeEventSource = null; }
-
-    setRunning(true, intent);
-    clearAllResults(intent);
-
-    const regionEl = document.getElementById('select-region');
-    const langEl = document.getElementById('select-language');
-    const region = regionEl ? regionEl.value : 'US';
-    const language = langEl ? langEl.value : 'en';
-
-    clearLog(logStream);
-    appendLog(logStream, `[INFO] Connecting to ChemShield AI pipeline (action='${intent}', region='${region}', lang='${language}')...`);
-
-    const url = `/api/v1/stream?input_text=${encodeURIComponent(text)}&intent=${intent}&region=${encodeURIComponent(region)}&language=${encodeURIComponent(language)}`;
-    const es = new EventSource(url);
-    activeEventSource = es;
-
-    es.addEventListener('start', e => {
-      const d = JSON.parse(e.data);
-      appendLog(logStream, d.message);
-    });
-
-    es.addEventListener('log', e => {
-      const d = JSON.parse(e.data);
-      appendLog(logStream, d.message);
-      const lower = d.message.toLowerCase();
-      if (lower.includes('extracted')) {
-        setStepStatus(stepExtract, badgeExtract, 'complete', 'Done');
-        setStepStatus(stepAudit, badgeAudit, 'running', 'Active');
-      } else if (lower.includes('dispatching') || lower.includes('pubchem') || lower.includes('chemicalagent') || lower.includes('hardwareagent')) {
-        setStepStatus(stepExtract, badgeExtract, 'complete', 'Done');
-        setStepStatus(stepAudit, badgeAudit, 'running', 'Active');
-      } else if (lower.includes('verdict calculated') || lower.includes('safety summary')) {
-        setStepStatus(stepAudit, badgeAudit, 'complete', 'Done');
-        setStepStatus(stepVerdict, badgeVerdict, 'complete', 'Done');
-        if (intent === 'sds' || intent === 'full') {
-          setStepStatus(stepSds, badgeSds, 'running', 'Active');
-        }
-      } else if (lower.includes('sdsauthoragent') || lower.includes('reflection')) {
-        setStepStatus(stepSds, badgeSds, 'running', 'Active');
-      }
-    });
-
-    es.addEventListener('heartbeat', () => {
-      appendLog(logStream, '[INFO] Pipeline running...');
-    });
-
-    es.addEventListener('step', e => {
-      const step = JSON.parse(e.data);
-      appendLog(logStream, `[TRACE] ${step.agent}: ${step.action} (${step.duration_ms}ms)`);
-    });
-
-    let receivedResult = false;
-
-    es.addEventListener('result', e => {
-      receivedResult = true;
-      es.close();
-      activeEventSource = null;
-      const result = JSON.parse(e.data);
-      setRunning(false);
-      setStepStatus(stepExtract, badgeExtract, 'complete', 'Done');
-      setStepStatus(stepAudit, badgeAudit, 'complete', 'Done');
-      setStepStatus(stepVerdict, badgeVerdict, 'complete', 'Done');
-      if (intent === 'sds' || intent === 'full' || result.sds_html) {
-        setStepStatus(stepSds, badgeSds, 'complete', 'Done');
-      }
-      renderResults(result, text);
-      appendLog(logStream, '[SUCCESS] Pipeline action complete.');
-    });
-
-    es.addEventListener('error', e => {
-      if (receivedResult) return;
-      es.close();
-      activeEventSource = null;
-      runAuditFallback(text, intent);
-    });
-
-    es.onerror = () => {
-      if (receivedResult) return;
-      if (es.readyState === EventSource.CLOSED) return;
-      es.close();
-      activeEventSource = null;
-      runAuditFallback(text, intent);
-    };
-  }
-
-  // Fallback audit runner using standard POST API
-  function runAuditFallback(text, intent = 'audit') {
-    appendLog(logStream, '[INFO] Retrying via direct API request...');
-    const regionEl = document.getElementById('select-region');
-    const langEl   = document.getElementById('select-language');
-    const region   = regionEl ? regionEl.value : 'US';
-    const language = langEl   ? langEl.value   : 'en';
-    fetch('/api/v1/audit', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ user_input: text, intent: intent, region: region, language: language })
-    })
-    .then(async r => {
-      if (r.ok) return r.json();
-      const body = await r.json().catch(() => ({}));
-      return Promise.reject(typeof body.detail === 'string' ? body.detail : r.status);
-    })
-    .then(data => {
-      setRunning(false);
-      renderResults(data, text);
-      appendLog(logStream, '[SUCCESS] Pipeline action complete.');
-    })
-    .catch(err => {
-      setRunning(false);
-      appendLog(logStream, `[ERROR] Pipeline action failed: ${err}`);
-    });
-  }
-
-  // ── Clear results ─────────────────────────────────────────────────────────
-  function clearAllResults(intent = 'audit') {
-    if (intent === 'audit') {
-      verdictBanner.classList.add('hidden');
-      verdictBanner.innerHTML = '';
-      summaryText.textContent = 'Checking...';
-      flagsContainer.innerHTML = '<div class="empty-state">Checking each item...</div>';
-      sdsHtmlWrapper.innerHTML = '<p class="empty-state" style="text-align:center; padding:32px;">Evaluating formulation... Authoring 16 section GHS Safety Data Sheet.</p>';
-      traceList.innerHTML = '<div class="empty-state">Working...</div>';
-
-      [mvLatency, mvRag, mvTools, mvReflect, sdsMvSections, sdsMvReflect,
-       sdsMvIters, traceMvSteps, traceMvAgents, traceMvSuccess, traceMvAvg]
-        .forEach(el => { if (el) el.textContent = '--'; });
-    } else {
-      // Generating SDS on demand: update SDS viewer placeholder, keep existing audit report intact
-      sdsHtmlWrapper.innerHTML = '<p class="empty-state">Writing the data sheet...</p>';
-    }
-  }
-
-  // ── Render full result ────────────────────────────────────────────────────
-  function renderResults(result, formulation) {
-    const report = result.compliance_report;
-    const m      = report.metrics;
-    const status = report.overall_approval_status;
-
-    // Store session context so Copilot picks it up
-    session.formulation     = formulation;
-    session.auditSummary    = report.summary;
-    session.lastAuditResult = result;
-    updateContextBanner();
-
-    // ── Metric scorecards
-
-    // ── Verdict banner
-    const labels = {
-      APPROVED:        'Approved',
-      REJECTED:        'Rejected',
-      REVIEW_REQUIRED: 'Needs expert review',
-    };
-    verdictBanner.className = `verdict-banner ${status} fade-in`;
-    verdictBanner.innerHTML = `
-      <span>${esc(labels[status] || status)}</span>
-    `;
-    verdictBanner.classList.remove('hidden');
-
-    // ── Summary + Flags
-    summaryText.textContent = report.summary;
-    // Agent findings (textContent only: this is model output)
-    [['Changes that would pass', report.verified_alternatives],
-     ['Suggestions', report.agent_recommendations]].forEach(([title, items]) => {
-      if (!items || !items.length) return;
-      const heading = document.createElement('strong');
-      heading.style.cssText = 'display:block;margin-top:10px;';
-      heading.textContent = title;
-      const list = document.createElement('ul');
-      items.forEach(item => {
-        const li = document.createElement('li');
-        li.textContent = item;
-        list.appendChild(li);
-      });
-      summaryText.append(heading, list);
-    });
-    flagsContainer.innerHTML = '';
-
-    report.chemical_flags.forEach(c => {
-      const srcBadge = _retrievalSourceLabel(c.retrieval_source);
-      flagsContainer.appendChild(buildFlagRow(
-        'CHEM',
-        c.chemical_name,
-        `Limit: ${c.regulatory_limit}`,
-        c.detected_concentration || 'Not specified',
-        c.is_compliant ? 'APPROVED' : (c.status === 'REVIEW_REQUIRED' ? 'PARTIAL' : 'REJECTED'),
-        c.is_compliant ? 'Compliant' : (c.status === 'REVIEW_REQUIRED' ? 'Review Required' : 'Non-Compliant'),
-        srcBadge,
-        c.source_citation || ''
-      ));
-    });
-
-    report.hardware_flags.forEach(h => {
-      flagsContainer.appendChild(buildFlagRow(
-        'HW',
-        h.equipment_name,
-        `Max safe: ${h.max_safe_temperature_celsius != null ? h.max_safe_temperature_celsius + '°C' : 'Unknown'}`,
-        h.target_temperature_celsius != null ? `${h.target_temperature_celsius}°C` : 'Not specified',
-        h.is_safe ? 'APPROVED' : (h.status === 'REVIEW_REQUIRED' ? 'PARTIAL' : 'REJECTED'),
-        h.is_safe ? 'Safe' : (h.status === 'REVIEW_REQUIRED' ? 'Review Required' : 'Unsafe'),
-        'FastMCP',
-        ''
-      ));
-    });
-
-    if (report.chemical_flags.length > 0 || report.hardware_flags.length > 0) {
-      if (retrievalLegend) retrievalLegend.classList.remove('hidden');
-    }
-
-    // ── SDS
-    if (result.sds_html) {
-      const renderIframeSDS = (container, html) => {
-        const iframe = document.createElement('iframe');
-        iframe.setAttribute('sandbox', 'allow-same-origin allow-popups');
-        iframe.style.cssText = 'width:100%;border:none;min-height:600px;';
-        container.innerHTML = '';
-        container.appendChild(iframe);
-        iframe.srcdoc = html;
-      };
-      renderIframeSDS(sdsHtmlWrapper, result.sds_html);
-      if (modalSdsBody) renderIframeSDS(modalSdsBody, result.sds_html);
-      if (sdsModalOverlay) sdsModalOverlay.classList.remove('hidden');
-    } else {
-      sdsHtmlWrapper.innerHTML = `
-        <div class="empty-state" style="text-align: center; padding: 40px 20px;">
-          <p style="margin-bottom: 16px; font-size: 14px; color: var(--text-muted);">
-            Compliance Audit complete. Click below to author a full 16 section GHS Safety Data Sheet for this formulation:
-          </p>
-          <button class="btn-pill-primary" id="generate-sds-direct-btn">
-            Generate 16 Section GHS SDS <span class="arrow-icon">&#8594;</span>
-          </button>
-        </div>
-      `;
-      const directSdsBtn = document.getElementById('generate-sds-direct-btn');
-      if (directSdsBtn) {
-        directSdsBtn.addEventListener('click', () => {
-          const text = formulationInput.value.trim();
-          if (text) runAudit(text, 'full');
-        });
-      }
-    }
-
-    // Count sections from the structured sds_document in the result
-    const sdsSections = (result.sds_document && result.sds_document.sections)
-      ? result.sds_document.sections.length
-      : '--';
-
-
-    // ── Trace
-    const trace = result.trace || [];
-    traceList.innerHTML = '';
-
-    if (!trace.length) {
-      traceList.innerHTML = '<div class="empty-state">No steps recorded.</div>';
-    } else {
-      trace.forEach(step => {
-        const dotClass  = step.status === 'success' ? 'success'
-                        : step.status === 'warning' ? 'warning'
-                        : 'error';
-        const chipClass = step.status === 'success' ? 'chip-APPROVED'
-                        : step.status === 'warning' ? 'chip-PARTIAL'
-                        : 'chip-REJECTED';
-        const sourceTag = step.action_source === 'guardrail_override'
-          ? ''
-          : '';
-        const row = document.createElement('div');
-        row.className = 'trace-row fade-in';
-        row.innerHTML = `
-          <span class="trace-dot ${dotClass}"></span>
-          <span class="trace-agent">${esc(step.agent)}</span>
-          <span class="trace-action">${esc(step.action)} ${sourceTag}</span>
-          <span class="trace-obs">${esc(step.observation)}</span>
-          <span class="trace-dur">${step.duration_ms}ms</span>
-          <span class="status-chip ${chipClass}" style="font-size:10px;padding:3px 9px;">${esc(step.status)}</span>
-        `;
-        traceList.appendChild(row);
-      });
-    }
-
-    // Trace metrics
-    const successCount  = trace.filter(s => s.status === 'success').length;
-    const uniqueAgents  = new Set(trace.map(s => s.agent)).size;
-    const totalMs       = trace.reduce((a, s) => a + s.duration_ms, 0);
-    const avgMs         = trace.length ? Math.round(totalMs / trace.length) : 0;
-
-
-    // Update nav chip
-    runStatusChip.className   = `status-chip chip-${status}`;
-    runStatusChip.textContent = status.replace(/_/g, ' ');
-  }
-
-  // ── Build a single flag row ────────────────────────────────────────────────
-  function buildFlagRow(typeTag, name, limitLabel, concValue, chipClass, chipLabel, sourceBadge, citation) {
-    const row = document.createElement('div');
-    row.className = 'flag-row';
-    const sourceHtml = sourceBadge
-      ? ''
-      : '';
-    const citationHtml = citation
-      ? `<div class="flag-citation" title="${esc(citation)}">${esc(citation.length > 80 ? citation.slice(0, 77) + '...' : citation)}</div>`
-      : '';
-    row.innerHTML = `
-      <div class="flag-row-left">
-        <span class="flag-type-tag">${esc(typeTag)}</span>
-        <div>
-          <div class="flag-name">${esc(name)}</div>
-          <div class="flag-limit">${esc(limitLabel)}</div>
-          ${citationHtml}
-        </div>
-      </div>
-      <div class="flag-row-right">
-        ${sourceHtml}
-        <span class="flag-conc">${esc(concValue)}</span>
-        <span class="status-chip chip-${chipClass}">${esc(chipLabel)}</span>
-      </div>
-    `;
-    return row;
-  }
-
-  // ── Context banner ────────────────────────────────────────────────────────
+  // ── Chat ─────────────────────────────────────────────────────────────────
   function updateContextBanner() {
-    if (session.formulation) {
-      contextBannerText.textContent = session.formulation;
-      contextBanner.classList.remove('hidden');
-    } else {
-      contextBanner.classList.add('hidden');
-    }
+    $('context-banner-text').textContent = session.chatContext || '';
+    contextBanner.classList.toggle('hidden', !session.chatContext);
   }
 
-  contextClearBtn.addEventListener('click', () => {
-    session.formulation  = null;
+  $('context-clear-btn').addEventListener('click', () => {
+    session.chatContext = null;
     session.auditSummary = null;
     updateContextBanner();
   });
 
-  // ── Clear logs button ─────────────────────────────────────────────────────
-  document.getElementById('clear-logs-btn').addEventListener('click', () => {
-    clearLog(logStream);
-    appendLog(logStream, '[INFO] Logs cleared.');
-  });
-
-  // ── Copilot chat ──────────────────────────────────────────────────────────
-  sendChatBtn.addEventListener('click', sendChat);
-  chatInput.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); }
-  });
+  function appendChatMsg(text, sender) {
+    const wrapper = document.createElement('div');
+    wrapper.className = `chat-msg ${sender} fade-in`;
+    const bubble = document.createElement('div');
+    bubble.className = 'chat-bubble';
+    bubble.textContent = text;
+    const meta = document.createElement('div');
+    meta.className = 'chat-meta';
+    meta.textContent = sender === 'user' ? 'You' : 'ChemShield AI';
+    wrapper.append(bubble, meta);
+    chatBox.appendChild(wrapper);
+    chatBox.scrollTop = chatBox.scrollHeight;
+    return wrapper;
+  }
 
   async function sendChat() {
-    const msg = chatInput.value.trim();
-    if (!msg) return;
-
-    appendChatMsg(msg, 'user');
+    const message = chatInput.value.trim();
+    if (!message || sendChatBtn.disabled) return;
+    appendChatMsg(message, 'user');
     chatInput.value = '';
     sendChatBtn.disabled = true;
-
-    const typingId = appendTypingIndicator();
-
+    const waiting = appendChatMsg('Thinking...', 'bot');
     try {
-      const payload = {
-        message: msg,
-        history: chatHistory.slice(-20),
-        formulation_context: session.formulation  || null,
-        audit_summary:       session.auditSummary || null,
-      };
-
       const res = await fetch('/api/v1/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          message,
+          history: chatHistory.slice(-20),
+          formulation_context: session.chatContext,
+          audit_summary: session.auditSummary,
+        }),
       });
-
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(typeof body.detail === 'string' ? body.detail : `HTTP ${res.status}`);
-      }
+      if (!res.ok) throw new Error(await errorText(res));
       const data = await res.json();
-
-      removeTypingIndicator(typingId);
-      appendChatMsg(data.response, 'bot', data);
-      chatHistory.push({ role: 'user',      content: msg });
-      chatHistory.push({ role: 'assistant', content: data.response });
-
+      waiting.remove();
+      appendChatMsg(data.response, 'bot');
+      chatHistory.push({ role: 'user', content: message }, { role: 'assistant', content: data.response });
     } catch (err) {
-      removeTypingIndicator(typingId);
-      appendChatMsg(`Request failed: ${err.message}`, 'bot');
+      waiting.remove();
+      appendChatMsg(`Your message was not sent. ${err.message}`, 'bot');
+      chatInput.value = message;
     } finally {
       sendChatBtn.disabled = false;
       chatInput.focus();
     }
   }
 
-  function appendChatMsg(text, sender, metricsData = null) {
-    const wrapper = document.createElement('div');
-    wrapper.className = `chat-msg ${sender} fade-in`;
-    const bubble = document.createElement('div');
-    bubble.className = 'chat-bubble';
-    bubble.innerHTML = esc(text).replace(/\n/g, '<br>');
-    const meta = document.createElement('div');
-    meta.className = 'chat-meta';
-    meta.textContent = sender === 'user' ? 'You' : 'ChemShield AI';
-    wrapper.appendChild(bubble);
+  chatInput.maxLength = 2000;
+  sendChatBtn.addEventListener('click', sendChat);
+  chatInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); }
+  });
+  document.querySelectorAll('.suggestion-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      chatInput.value = chip.dataset.q;
+      sendChat();
+    });
+  });
 
-
-    wrapper.appendChild(meta);
-    chatBox.appendChild(wrapper);
-    chatBox.scrollTop = chatBox.scrollHeight;
-  }
-
-  function appendTypingIndicator() {
-    const id = `typing-${Date.now()}`;
-    const wrapper = document.createElement('div');
-    wrapper.className = 'chat-msg bot';
-    wrapper.id = id;
-    wrapper.innerHTML = `
-      <div class="chat-bubble" style="color:var(--outline);">
-        Thinking<span style="display:inline-block;width:8px;height:12px;background:currentColor;margin-left:4px;animation:blink 1s step-end infinite;vertical-align:middle;"></span>
-      </div>
-    `;
-    chatBox.appendChild(wrapper);
-    chatBox.scrollTop = chatBox.scrollHeight;
-    return id;
-  }
-
-  // Add keyframe for cursor blink if not in CSS
-  if (!document.getElementById('blink-style')) {
-    const style = document.createElement('style');
-    style.id = 'blink-style';
-    style.textContent = '@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}';
-    document.head.appendChild(style);
-  }
-
-  function removeTypingIndicator(id) {
-    const el = document.getElementById(id);
-    if (el) el.remove();
-  }
-
-  // ── Retrieval source → human label mapping ───────────────────────────────
-  function _retrievalSourceLabel(source) {
-    const map = {
-      master_db:      'Master DB',
-      chroma_rag:     'OSHA RAG',
-      sqlite_cache:   'Cache',
-      gemini_knowledge: 'Gemini AI',
-      tavily_web:     'Web Search',
-      water_standard: 'Standard',
-      unindexed:      'Unindexed',
-    };
-    return map[source] || (source ? String(source) : '');
-  }
-
-  // ── HTML escape ───────────────────────────────────────────────────────────
-  function esc(str) {
-    if (str === null || str === undefined) return '';
-    return String(str)
-      .replace(/&/g,  '&amp;')
-      .replace(/</g,  '&lt;')
-      .replace(/>/g,  '&gt;')
-      .replace(/"/g,  '&quot;')
-      .replace(/'/g,  '&#039;');
-  }
-
+  // Links from the other pages land on a tab, for example /#copilot.
+  const openHashTab = () => {
+    const wanted = location.hash.slice(1);
+    if ($(`section-${wanted}`)) activateSection(wanted);
+  };
+  window.addEventListener('hashchange', openHashTab);
+  openHashTab();
 });

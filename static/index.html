@@ -6,12 +6,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ChemShield AI: chemical safety checks</title>
   <meta name="description"
-    content="Automated OSHA compliance auditing, GHS SDS authoring, and multi-agent safety intelligence for chemical formulations. Supports chemical names, CAS numbers, and plain lab notes." />
+    content="Describe a chemical mix in plain words. ChemShield checks it against exposure limits and container ratings and drafts a safety data sheet." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet"
     href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500&display=swap" />
-  <link rel="stylesheet" href="/static/styles.css?v=4.2.0" />
+  <link rel="stylesheet" href="/static/styles.css?v=5.0.0" />
   <style>
     .home { max-width: 1040px; margin: 0 auto; padding: 32px 20px 56px; }
     .home h2 { font-family: var(--font-head); font-size: 22px; margin: 40px 0 16px; }
@@ -40,7 +40,7 @@
       <button class="nav-link" id="nav-copilot" data-section="copilot" role="tab" aria-selected="false"
         aria-controls="section-copilot">Chat</button>
     </div>
-    <button class="btn-pill-primary" id="global-run-btn" aria-label="Run safety audit">
+    <button class="btn-pill-primary" id="global-run-btn" aria-label="Run safety check">
       Run Check <span class="arrow-icon">&#8594;</span>
     </button>
   </nav>
@@ -51,7 +51,7 @@
       <div class="hero">
         <div class="hero-left">
           <h1>Check a chemical mix before you make it</h1>
-          <p class="hero-desc">Describe your formulation in plain words. ChemShield compares it with exposure limits and container temperature ratings, explains what is wrong and drafts a safety data sheet.</p>
+          <p class="hero-desc">Describe your mix in plain words. ChemShield compares it with exposure limits and container temperature ratings, explains what is wrong and drafts a safety data sheet.</p>
         </div>
         <div class="hero-right">
           <div class="audit-card">
@@ -76,7 +76,7 @@
     </div>
 
     <h2>Good to know</h2>
-    <p>This is a portfolio project. Its reports and data sheets are drafts that a qualified safety professional must review. An audit takes about 45 seconds and usage is limited.</p>
+    <p>This is a portfolio project. Its reports and data sheets are drafts that a qualified safety professional must review. A check takes about 45 seconds and usage is limited. Do not enter confidential information. See <a href="/privacy">Privacy</a>.</p>
     </div>
 
     <div class="app-layout hidden">
@@ -147,16 +147,16 @@
           <div class="textarea-wrapper">
             <textarea class="input-area" id="formulation-input"
               placeholder="For example: 94% water and 6% benzene, heated to 120°C in a glass beaker"
-              aria-label="Formulation input" rows="6"></textarea>
+              aria-label="Your mix" rows="6"></textarea>
             <div class="char-count" id="char-count" aria-live="polite">0 / 2000</div>
           </div>
 
           <div class="input-action-row">
-            <button class="btn-pill-primary btn-full" id="card-run-btn" aria-label="Run compliance audit on the formulation above">
+            <button class="btn-pill-primary btn-full" id="card-run-btn" aria-label="Check this mix">
               <span id="card-run-label">Check safety</span>
               <span class="arrow-icon" id="card-run-arrow">&#8594;</span>
             </button>
-            <button class="btn-pill-secondary btn-sm" id="generate-sds-btn" aria-label="Generate full 16 section GHS SDS document">
+            <button class="btn-pill-secondary btn-sm" id="generate-sds-btn" aria-label="Make a 16 section safety data sheet">
               Make data sheet
             </button>
           </div>
@@ -182,7 +182,6 @@
             </div>
             <div class="summary-box" id="summary-text">Run a check to see the result.</div>
             <span class="label-cap">What we found</span>
-            <div class="flags-help-text" id="flags-help-text" hidden></div>
             <div class="flags-container" id="flags-container">
               <div class="empty-state">Nothing yet.</div>
             </div>
@@ -208,7 +207,7 @@
                 Data sheet
               </span>
               <div style="display: flex; gap: 8px;">
-                <button class="btn-pill-secondary btn-sm" id="print-sds-btn">Download PDF</button>
+                <button class="btn-pill-secondary btn-sm" id="print-sds-btn" hidden>Download PDF</button>
               </div>
             </div>
 
@@ -259,14 +258,14 @@
                     <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
                   </svg>
                 </span>
-                Chat              </span>
+                Chat</span>
               
             </div>
 
             <div id="context-banner" class="context-banner hidden">
-              <span class="context-banner-label">Active Formulation</span>
+              <span class="context-banner-label">Asking about</span>
               <span class="context-banner-text" id="context-banner-text"></span>
-              <button class="context-clear-btn" id="context-clear-btn">Clear Context</button>
+              <button class="context-clear-btn" id="context-clear-btn">Clear</button>
             </div>
 
             <!-- Copilot suggestion chips -->
@@ -278,7 +277,7 @@
               <button class="suggestion-chip" data-q="What storage requirements apply to flammable solvents?">Flammable solvent storage?</button>
             </div>
 
-            <div class="chat-area" id="chat-box" aria-live="polite" aria-label="Copilot chat messages">
+            <div class="chat-area" id="chat-box" aria-live="polite" aria-label="Chat messages">
               <div class="chat-msg bot">
                 <div class="chat-bubble">Ask me about exposure limits, protective gear, storage or your last result.</div>
                 <div class="chat-meta">ChemShield AI</div>
@@ -296,7 +295,7 @@
       </div>
 
       <!-- RIGHT SIDEBAR: REAL-TIME MULTI-AGENT EXECUTION & TELEMETRY -->
-      <aside class="app-sidebar" aria-label="Live execution telemetry">
+      <aside class="app-sidebar" aria-label="Progress">
         <div class="sidebar-card">
 
           <div class="sidebar-header">
@@ -304,7 +303,6 @@
               <span class="live-dot" id="sidebar-live-dot"></span>
               Progress
             </span>
-            <button class="btn-pill-secondary btn-sm" id="clear-logs-btn" hidden>Clear</button>
           </div>
 
           <!-- Live Stage Tracker -->
@@ -328,7 +326,7 @@
             <div class="tracker-step" id="step-verdict">
               <span class="step-num">3</span>
               <div class="step-info">
-                <span class="step-name">Decide the result</span>
+                <span class="step-name">Decide and explain</span>
               </div>
               <span class="step-badge" id="badge-verdict">--</span>
             </div>
@@ -340,12 +338,6 @@
               </div>
               <span class="step-badge" id="badge-sds">--</span>
             </div>
-          </div>
-
-          <!-- Real-time Stream Terminal -->
-          <div class="sidebar-logs-label"></div>
-          <div class="log-stream" id="log-stream" hidden aria-live="polite" aria-label="Execution log stream">
-            <div class="log-line">Waiting for audit run...</div>
           </div>
 
         </div>
@@ -360,16 +352,18 @@
     <div class="footer-links">
       <a href="https://github.com/anujkdotexe/Chemshield_AI" target="_blank" rel="noopener">Source code</a>
       <a href="https://www.anujkdotexe.in" target="_blank" rel="noopener">Portfolio</a>
-      <a href="/docs" aria-label="API Documentation" target="_blank" rel="noopener">API Docs</a>
+      <a href="/api">API</a>
+      <a href="/privacy">Privacy</a>
+      <a href="/terms">Terms</a>
     </div>
     <span class="footer-copy" id="footer-copy-text">&#169; 2026 ChemShield AI. Built by Anuj Kondawar.
       <span class="footer-disclaimer">A portfolio project. Have a qualified safety professional review any result.</span>
     </span>
   </footer>
 
-  <!-- SDS POPUP WORKER MODAL OVERLAY -->
+  <!-- DATA SHEET POPUP -->
   <div class="modal-overlay hidden" id="sds-modal-overlay" role="dialog" aria-modal="true"
-    aria-label="GHS SDS Document Worker Preview">
+    aria-label="Data sheet preview">
     <div class="sds-modal">
       <div class="sds-modal-header">
         <span class="sds-modal-title">Data sheet preview</span>
@@ -421,7 +415,7 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=4.2.0"></script>
+  <script src="/static/app.js?v=5.0.0"></script>
 </body>
 
 </html>

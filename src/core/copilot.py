@@ -90,7 +90,7 @@ async def copilot_chat(
               'instruction_score', and 'cache_hit' indicators.
     """
     start_time = time.time()
-    logger.info(f"Copilot Chat message received: '{message}'")
+    logger.info(f"Chat message received ({len(message)} characters)")
 
     # The answer depends on the formulation too, so it belongs in the cache key;
     # otherwise one visitor can be served an answer about another's formulation.
@@ -138,10 +138,10 @@ async def copilot_chat(
             grounding_score = 0.85
 
     system_instruction = (
-        "You are an expert lab safety officer and conversational safety copilot.\n"
-        "Your task is to answer user queries about chemical safety, OSHA standards, storage, and equipment.\n"
-        "If regulatory safety data is provided below, prioritize using it to answer the question accurately.\n"
-        "Be helpful, precise, and professional. Keep your responses concise yet thorough.\n"
+        "You are a lab safety assistant. Answer questions about chemical safety, OSHA rules, storage and equipment.\n"
+        "If safety data is given below, rely on it first.\n"
+        "Answer in plain, everyday English in short sentences. Plain text only: no markdown, no headings, "
+        "no asterisks and no em dashes. Keep it brief and say when a safety professional should check.\n"
     )
 
     if formulation_context:
@@ -172,6 +172,9 @@ async def copilot_chat(
 
     try:
         response = await llm_chat(messages, json_mode=False)
+        # The chat shows plain text, so drop any markdown the model added anyway.
+        response = re.sub(r"\*\*|__|^#{1,6} +|`", "", response, flags=re.MULTILINE)
+        response = re.sub(r"^\s*\* ", "- ", response, flags=re.MULTILINE).strip()
         set_conversation_cache(message, cache_history, response)
         latency = round(time.time() - start_time, 3)
         return {
@@ -185,7 +188,7 @@ async def copilot_chat(
         logger.error(f"Error generating chat response: {e}")
         latency = round(time.time() - start_time, 3)
         return {
-            "response": "I apologize, but I encountered an error while processing your request. Please try again.",
+            "response": "Sorry, I could not answer that just now. Please try again.",
             "latency_seconds": latency,
             "grounding_precision": 0.0,
             "instruction_score": 0.0,

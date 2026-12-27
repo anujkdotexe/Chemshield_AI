@@ -41,7 +41,7 @@ async def run_intelligence_agent(state: AgentState) -> AgentState:
     state.add_trace(
         agent="IntelligenceAgent",
         action="Look up chemical data",
-        observation=f"Found PubChem records: {found_cids}",
+        observation=f"PubChem had records for {len(found_cids)} of {len(results)} chemicals.",
         duration_ms=duration,
         status="success"
     )

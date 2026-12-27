@@ -61,7 +61,7 @@ async def run_reflection_agent(state: AgentState) -> AgentState:
         state.add_trace(
             agent="ReflectionAgent",
             action="Proofread the data sheet",
-            observation="Audit failed: SDS Document missing.",
+            observation="There was no data sheet to check.",
             duration_ms=int((time.time() - start_time) * 1000),
             status="error"
         )
@@ -92,8 +92,7 @@ async def run_reflection_agent(state: AgentState) -> AgentState:
     if len(sds.sections) < 16:
         state.reflection_passed = False
         state.reflection_notes.append(
-            f"Incomplete SDS: Found only {len(sds.sections)}/16 sections. "
-            f"Missing sections must be authored before delivery."
+            "The data sheet has fewer than 16 sections."
         )
 
     # Check 2: CAS number hallucination guard in Section 3
@@ -117,8 +116,7 @@ async def run_reflection_agent(state: AgentState) -> AgentState:
     if cas_in_sds and not known_cas:
         state.reflection_passed = False
         state.reflection_notes.append(
-            "CAS numbers found in Section 3 but no PubChem or master database CAS data was available to verify them. "
-            "Manual CAS verification required before document delivery."
+            "The CAS numbers in section 3 could not be checked. Please verify them."
         )
     elif known_cas:
         hallucinated_cas = [cas for cas in cas_in_sds if cas not in known_cas]
@@ -128,8 +126,7 @@ async def run_reflection_agent(state: AgentState) -> AgentState:
             if truly_hallucinated:
                 state.reflection_passed = False
                 state.reflection_notes.append(
-                    f"Potential CAS hallucination in Section 3: {truly_hallucinated}. "
-                    f"These CAS numbers are not in PubChem data or the master chemical database."
+                    f"Check these CAS numbers in section 3: {', '.join(truly_hallucinated)}."
                 )
 
     # Check 3: Section 3 must NOT contain exposure limits (they belong in Section 8)
@@ -137,8 +134,7 @@ async def run_reflection_agent(state: AgentState) -> AgentState:
     if any(kw in sec3_upper for kw in ["PEL", "TWA", "STEL", "ACGIH TLV", "OSHA PEL"]):
         state.reflection_passed = False
         state.reflection_notes.append(
-            "Section 3 (Composition/Information on Ingredients) incorrectly contains exposure limits. "
-            "PEL, TWA, STEL, and TLV values belong exclusively in Section 8 (Exposure Controls/PPE)."
+            "Section 3 lists exposure limits. They belong in section 8."
         )
 
     # Check 4: Section 8 must reference PPE for any hazardous chemicals
@@ -146,8 +142,7 @@ async def run_reflection_agent(state: AgentState) -> AgentState:
     if state.chemical_flags and not any(kw in sec8_content.lower() for kw in ["glove", "respirator", "goggles", "ppe", "protection", "hood", "mask"]):
         state.reflection_passed = False
         state.reflection_notes.append(
-            "Section 8 (Exposure Controls/PPE) is missing explicit personal protective equipment requirements. "
-            "Gloves, eye protection, and respiratory protection must be specified for hazardous chemicals."
+            "Section 8 does not say what protective equipment to wear."
         )
 
     # Check 5: Section 14 must contain UN number or explicit 'not regulated' classification
@@ -155,8 +150,7 @@ async def run_reflection_agent(state: AgentState) -> AgentState:
     if not any(kw in sec14_content.upper() for kw in ["UN", "NOT REGULATED", "CLASS", "PACKING GROUP"]):
         state.reflection_passed = False
         state.reflection_notes.append(
-            "Section 14 (Transport Information) is missing the UN Number, hazard class, "
-            "or an explicit 'Not Regulated' declaration. DOT/IATA transport classification is required."
+            "Section 14 does not give a transport classification."
         )
 
     # Check 6: Section 15 must cite relevant statutory regulatory frameworks
@@ -164,9 +158,7 @@ async def run_reflection_agent(state: AgentState) -> AgentState:
     if not any(kw in sec15_content.upper() for kw in ["TSCA", "SARA", "PROP 65", "PROPOSITION 65", "REACH", "OSHA", "CFR"]):
         state.reflection_passed = False
         state.reflection_notes.append(
-            "Section 15 (Regulatory Information) is missing statutory regulatory references. "
-            "Must cite applicable regulations such as TSCA, SARA Title III, OSHA standards, "
-            "California Proposition 65, or REACH (EU)."
+            "Section 15 does not name the rules that apply."
         )
 
     # Check 7: Section 1 must contain emergency contact information
@@ -188,8 +180,7 @@ async def run_reflection_agent(state: AgentState) -> AgentState:
     if not (has_emergency_keyword and has_responsible_party):
         state.reflection_passed = False
         state.reflection_notes.append(
-            "Section 1 (Identification) is missing emergency contact information or responsible party disclaimer. "
-            "Must include an emergency contact reference (e.g., CHEMTREC) and a 'DRAFT: [TO BE COMPLETED BY RESPONSIBLE PARTY]' disclaimer per OSHA HazCom 2012."
+            "Section 1 is missing the emergency contact or the draft notice."
         )
 
     # Check 8: Section 9 must contain physical properties relevant to safety
@@ -197,8 +188,7 @@ async def run_reflection_agent(state: AgentState) -> AgentState:
     if not any(kw in sec9_content.lower() for kw in ["boiling", "flash", "vapor pressure", "density", "melting"]):
         state.reflection_passed = False
         state.reflection_notes.append(
-            "Section 9 (Physical and Chemical Properties) is missing key safety properties. "
-            "Must include boiling point, flash point, and vapor pressure for all hazardous chemicals."
+            "Section 9 is missing boiling point, flash point or vapor pressure."
         )
 
     # Check 9: Carcinogen IARC/NTP disclosure in Section 11
@@ -208,9 +198,7 @@ async def run_reflection_agent(state: AgentState) -> AgentState:
     if has_carcinogen and not any(kw in sec11_content.upper() for kw in ["IARC", "NTP", "CARCINOGEN", "KNOWN TO CAUSE CANCER"]):
         state.reflection_passed = False
         state.reflection_notes.append(
-            "Section 11 (Toxicological Information) is missing carcinogen classification disclosure. "
-            "The formulation contains an IARC Group 1 or Group 2A classified carcinogen. "
-            "IARC and NTP carcinogen status must be explicitly stated."
+            "Section 11 does not mention the cancer risk of an ingredient."
         )
 
     # Check 10: Chemical Cross-Section Consistency Audit (Section 3 Integrity Guard)
@@ -232,19 +220,18 @@ async def run_reflection_agent(state: AgentState) -> AgentState:
         state.reflection_passed = False
         issues_str = ", ".join([f"'{c}'" for c in unrelated_detected[:5]])
         state.reflection_notes.append(
-            f"CRITICAL: Section 3 lists chemicals not present in the formulation ({issues_str}). "
-            f"Section 3 (Composition/Ingredients) must only contain chemicals extracted from the user input."
+            f"Section 3 lists chemicals that are not in your mix: {issues_str}."
         )
 
 
     duration = int((time.time() - start_time) * 1000)
-    status_str = "passed" if state.reflection_passed else f"failed ({len(state.reflection_notes)} issues)"
+    status_str = "no problems found" if state.reflection_passed else " ".join(state.reflection_notes)
 
-    logger.info(f"[ReflectionAgent] Audit complete: {status_str}")
+    logger.info(f"[ReflectionAgent] Proofread complete: {status_str}")
     state.add_trace(
         agent="ReflectionAgent",
         action="Proofread the data sheet",
-        observation=f"Reflection audit {status_str}. Notes: {state.reflection_notes}",
+        observation=f"Proofread done: {status_str}",
         duration_ms=duration,
         status="success" if state.reflection_passed else "warning"
     )

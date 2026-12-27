@@ -79,10 +79,7 @@ def validate_and_correct_chemicals(
     for name, conc in chemicals:
         match, score = fuzzy_match_chemical(name)
         if score >= 70 and match.lower() != name.lower():
-            messages.append(
-                f"'{name}' was interpreted as '{match}' (match score: {score:.0f}/100). "
-                f"Please verify your input."
-            )
+            messages.append(f"We read '{name}' as '{match}'. Check that this is what you meant.")
             corrected.append((match, conc))
         else:
             corrected.append((name, conc))
@@ -119,17 +116,15 @@ def validate_physical_boundaries(
         # Detect airborne units (ppm) specified as formulation concentration
         if conc and "ppm" in conc.lower():
             warnings.append(
-                f"'{name}': specified concentration '{conc}' uses airborne exposure units (ppm). "
-                f"GHS Section 3 composition requires weight/volume percentage (% w/w or % v/v). "
-                f"Note: ppm airborne limits and formulation % are different quantities."
+                f"{name}: {conc} is an air measurement (ppm). A data sheet lists what is in the mix "
+                f"as a percentage, so add the percentage too."
             )
 
     for hw_name, temp in hardware:
         hw_limit = HARDWARE_LIMITS.get(hw_name.lower(), 0)
         if hw_limit and temp is not None and temp > hw_limit * 1.5:
             warnings.append(
-                f"'{hw_name}': {temp}°C is far above its rated max of {hw_limit}°C, "
-                f"physically implausible, please check your input."
+                f"{hw_name}: {temp}°C is far above its rating of {hw_limit}°C. Check the temperature."
             )
 
     return warnings
