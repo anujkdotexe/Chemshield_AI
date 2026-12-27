@@ -1,0 +1,19 @@
+# Render Blueprint: New > Blueprint > pick this repository.
+services:
+  - type: web
+    name: chemshield-ai
+    runtime: docker
+    plan: free
+    numInstances: 1
+    healthCheckPath: /healthz
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: TAVILY_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: RATE_LIMIT_PER_MINUTE
+        value: "6"
+      - key: DAILY_REQUEST_LIMIT
+        value: "150"

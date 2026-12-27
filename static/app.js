@@ -575,7 +575,11 @@ document.addEventListener('DOMContentLoaded', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ user_input: text, intent: intent, region: region, language: language })
     })
-    .then(r => r.ok ? r.json() : Promise.reject(r.status))
+    .then(async r => {
+      if (r.ok) return r.json();
+      const body = await r.json().catch(() => ({}));
+      return Promise.reject(typeof body.detail === 'string' ? body.detail : r.status);
+    })
     .then(data => {
       setRunning(false);
       renderResults(data, text);
@@ -853,7 +857,7 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       const payload = {
         message: msg,
-        history: chatHistory,
+        history: chatHistory.slice(-20),
         formulation_context: session.formulation  || null,
         audit_summary:       session.auditSummary || null,
       };
@@ -864,7 +868,10 @@ document.addEventListener('DOMContentLoaded', () => {
         body: JSON.stringify(payload),
       });
 
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(typeof body.detail === 'string' ? body.detail : `HTTP ${res.status}`);
+      }
       const data = await res.json();
 
       removeTypingIndicator(typingId);

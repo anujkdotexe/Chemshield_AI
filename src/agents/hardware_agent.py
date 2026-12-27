@@ -38,10 +38,9 @@ async def _fallback_web_search_hardware(hw_name: str) -> float | None:
     search_query = f"maximum safe operating temperature limit celsius for {hw_name} lab equipment manufacturer specifications"
     
     context_text = ""
-    loop = asyncio.get_running_loop()
     for attempt in range(2):
         try:
-            search_result = await loop.run_in_executor(None, lambda: client.search(
+            search_result = await asyncio.to_thread(lambda: client.search(
                 query=search_query,
                 search_depth="advanced",
                 max_results=3

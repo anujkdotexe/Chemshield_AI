@@ -1,0 +1,6 @@
+-r requirements.txt
+
+# --- Benchmarking (src/scripts/run_benchmark.py) ---
+ragas>=0.1.9
+datasets>=2.19.0
+langchain-google-genai
