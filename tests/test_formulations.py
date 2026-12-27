@@ -94,28 +94,30 @@ class TestFormulationCompliance(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res.compliance_report.overall_approval_status, "APPROVED")
 
     @patch("src.agents.hardware_agent._mcp_check")
-    async def test_benzene_ppm_exceeds_limit(self, mock_mcp, mock_pubchem, mock_cache):
+    async def test_benzene_ppm_in_mixture_needs_review(self, mock_mcp, mock_pubchem, mock_cache):
         mock_pubchem.return_value = _make_null_pubchem("benzene")
         mock_mcp.return_value = ({"equipment_name": "polypropylene container", "target_temperature_celsius": 25.0, "max_safe_temperature_celsius": 100.0, "is_safe": True, "status": "SAFE"}, True, True)
         input_text = "Mix 99% Water and 5 ppm Benzene. Store at 25C in a polypropylene container."
         res = await run_supervisor(input_text, intent="audit")
-        self.assertEqual(res.compliance_report.overall_approval_status, "REJECTED")
+        self.assertEqual(res.compliance_report.overall_approval_status, "REVIEW_REQUIRED")
 
     @patch("src.agents.hardware_agent._mcp_check")
-    async def test_benzene_ppm_compliant(self, mock_mcp, mock_pubchem, mock_cache):
+    async def test_benzene_small_ppm_in_mixture_needs_review(self, mock_mcp, mock_pubchem, mock_cache):
         mock_pubchem.return_value = _make_null_pubchem("benzene")
         mock_mcp.return_value = ({"equipment_name": "polypropylene container", "target_temperature_celsius": 25.0, "max_safe_temperature_celsius": 100.0, "is_safe": True, "status": "SAFE"}, True, True)
         input_text = "Mix 99.999% Water and 0.5 ppm Benzene. Store at 25C in a polypropylene container."
         res = await run_supervisor(input_text, intent="audit")
-        self.assertEqual(res.compliance_report.overall_approval_status, "APPROVED")
+        self.assertEqual(res.compliance_report.overall_approval_status, "REVIEW_REQUIRED")
 
     @patch("src.agents.hardware_agent._mcp_check")
-    async def test_acetone_ppm_exceeds_limit(self, mock_mcp, mock_pubchem, mock_cache):
+    async def test_acetone_ppm_in_heated_mixture(self, mock_mcp, mock_pubchem, mock_cache):
         mock_pubchem.return_value = _make_null_pubchem("acetone")
         mock_mcp.return_value = ({"equipment_name": "polypropylene container", "target_temperature_celsius": 60.0, "max_safe_temperature_celsius": 100.0, "is_safe": True, "status": "SAFE"}, True, True)
         input_text = "Formula B-1: 1500 ppm Acetone in water. Heat to 60C in a polypropylene container."
         res = await run_supervisor(input_text, intent="audit")
         self.assertEqual(res.compliance_report.overall_approval_status, "REJECTED")
+        statuses = {f.chemical_name: f.status for f in res.compliance_report.chemical_flags}
+        self.assertEqual(statuses["Acetone"], "REVIEW_REQUIRED")
 
     @patch("src.agents.hardware_agent._mcp_check")
     async def test_acetone_ppm_boiling_point_hazard(self, mock_mcp, mock_pubchem, mock_cache):

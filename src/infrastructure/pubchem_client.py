@@ -27,9 +27,6 @@ from src.infrastructure.cache import get_pubchem_cache, set_pubchem_cache
 
 # Compiled regex patterns
 _H_CODE_PATTERN = re.compile(r"H\d{3}")
-_P_CODE_PATTERN = re.compile(r"P\d{3}")
-_H_TEXT_PATTERN = re.compile(r"H\d{3}:?\s*[^\"'\n,]+")
-_P_TEXT_PATTERN = re.compile(r"P\d{3}:?\s*[^\"'\n,]+")
 _CAS_PATTERN = re.compile(r"\b\d{2,7}-\d{2}-\d\b")
 
 # Rate limit semaphore lazy-initialized on first use inside the running event loop
@@ -160,96 +157,69 @@ def _walk_sections(sections: list, target_heading: str) -> list:
     return found
 
 
-def _extract_string_values(section: dict) -> list[str]:
+def parse_ghs(data: dict) -> dict[str, Any]:
     """
-    Extract all StringWithMarkup text values from a PubChem Information block.
+    Read the GHS classification from a PUG-View reply.
 
-    Args:
-        section (dict): PubChem section dictionary node.
-
-    Returns:
-        list[str]: Flattened list of extracted string values.
+    PubChem lists one entry per reporting source, and merging them all gives
+    hazards that only a few companies reported. Only the first source that
+    lists hazard statements (the one PubChem shows by default) is used.
     """
-    values = []
-    for info in section.get("Information", []):
-        for val in info.get("Value", {}).get("StringWithMarkup", []):
-            s = val.get("String", "")
-            if s:
-                values.append(s)
-    return values
+    ghs_info: dict[str, Any] = {
+        "signal_word": "",
+        "ghs_pictogram_codes": [],
+        "hazard_statements": [],
+        "precautionary_statements": [],
+    }
+    sources: dict[Any, dict[str, list]] = {}
+    for section in _walk_sections(data.get("Record", {}).get("Section", []), "GHS Classification"):
+        for info in section.get("Information", []):
+            source = sources.setdefault(info.get("ReferenceNumber"), {})
+            source.setdefault(info.get("Name", ""), []).extend(
+                info.get("Value", {}).get("StringWithMarkup", [])
+            )
+
+    for source in sources.values():
+        statements = []
+        for item in source.get("GHS Hazard Statements", []):
+            # Drop PubChem's share of reports, asterisks and bracketed class names.
+            text = re.sub(r"\s*\[.*$|\s*\([^)]*%\)|\s*\*+", "", item.get("String", "")).strip()
+            if _H_CODE_PATTERN.match(text):
+                statements.append(text)
+        if not statements:
+            continue
+        ghs_info["hazard_statements"] = statements
+        ghs_info["signal_word"] = " ".join(
+            item.get("String", "") for item in source.get("Signal", [])
+        ).strip().upper()
+        # Pictograms arrive as icon links on a blank string.
+        ghs_info["ghs_pictogram_codes"] = sorted({
+            code
+            for item in source.get("Pictogram(s)", [])
+            for mark in item.get("Markup", [])
+            for code in re.findall(r"GHS0\d", mark.get("URL", ""))
+        })
+        ghs_info["precautionary_statements"] = [
+            code
+            for item in source.get("Precautionary Statement Codes", [])
+            for code in re.findall(r"P\d{3}(?:\+P\d{3})*", item.get("String", ""))
+        ]
+        break
+    return ghs_info
 
 
 async def get_pubchem_ghs(cid: int) -> dict[str, Any]:
     """
-    Query PubChem PUG-View endpoint for GHS classification annotations.
-
-    Extracts signal words, pictograms (GHS01-GHS09), H-statements, and P-statements.
+    Fetch GHS signal word, pictograms and H and P statements for a compound.
 
     Args:
         cid (int): PubChem Compound ID.
 
     Returns:
-        dict[str, Any]: Dictionary containing signal_word, ghs_pictogram_codes,
-                        hazard_statements, and precautionary_statements.
+        dict[str, Any]: See parse_ghs. Empty values when PubChem has no data.
     """
     url = f"https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/compound/{cid}/JSON?heading=GHS+Classification"
-    data = await _fetch_json(url)
-    ghs_info: dict[str, Any] = {
-        "signal_word": "WARNING",
-        "ghs_pictogram_codes": [],
-        "hazard_statements": [],
-        "precautionary_statements": [],
-    }
-    if not data:
-        return ghs_info
-
-    try:
-        top_sections = data.get("Record", {}).get("Section", [])
-        ghs_sections = _walk_sections(top_sections, "GHS Classification")
-        if not ghs_sections and "Record" in data:
-            ghs_sections = [data["Record"]]
-
-        for ghs_sec in ghs_sections:
-            for sub in ghs_sec.get("Section", []):
-                heading = sub.get("TOCHeading", "")
-                values = _extract_string_values(sub)
-                if "Signal" in heading:
-                    for v in values:
-                        if "DANGER" in v.upper():
-                            ghs_info["signal_word"] = "DANGER"
-                elif "Pictogram" in heading:
-                    for v in values:
-                        for code in ["GHS01", "GHS02", "GHS03", "GHS04", "GHS05", "GHS06", "GHS07", "GHS08", "GHS09"]:
-                            if code in v and code not in ghs_info["ghs_pictogram_codes"]:
-                                ghs_info["ghs_pictogram_codes"].append(code)
-                elif "Hazard" in heading:
-                    for v in values:
-                        # Drop PubChem's share of reports, asterisks and bracketed class names.
-                        v = re.sub(r"\s*\[.*$|\s*\([\d.]+%\)|\s*\*+", "", v).strip()
-                        if _H_CODE_PATTERN.search(v) and v not in ghs_info["hazard_statements"]:
-                            ghs_info["hazard_statements"].append(v)
-                elif "Precautionary" in heading:
-                    for v in values:
-                        if _P_CODE_PATTERN.search(v) and v not in ghs_info["precautionary_statements"]:
-                            ghs_info["precautionary_statements"].append(v)
-
-        # Fallback to text_nodes regex if section walker found nothing specific
-        if not ghs_info["ghs_pictogram_codes"] and not ghs_info["hazard_statements"]:
-            text_nodes = str(data)
-            if "DANGER" in text_nodes.upper():
-                ghs_info["signal_word"] = "DANGER"
-            for code in ["GHS01", "GHS02", "GHS03", "GHS04", "GHS05", "GHS06", "GHS07", "GHS08", "GHS09"]:
-                if code in text_nodes and code not in ghs_info["ghs_pictogram_codes"]:
-                    ghs_info["ghs_pictogram_codes"].append(code)
-            h_codes = list(set(_H_TEXT_PATTERN.findall(text_nodes)))
-            ghs_info["hazard_statements"] = h_codes[:8]
-            p_codes = list(set(_P_TEXT_PATTERN.findall(text_nodes)))
-            ghs_info["precautionary_statements"] = p_codes[:10]
-
-    except Exception as e:
-        logger.warning(f"Error parsing PubChem GHS classification for CID {cid}: {e}")
-
-    return ghs_info
+    return parse_ghs(await _fetch_json(url) or {})
 
 
 async def get_pubchem_data(chemical_name: str) -> PubChemData:
@@ -302,7 +272,7 @@ async def get_pubchem_data(chemical_name: str) -> PubChemData:
         boiling_point_celsius=props.get("boiling_point_celsius"),
         flash_point_celsius=props.get("flash_point_celsius"),
         density=props.get("density"),
-        signal_word=ghs.get("signal_word", "WARNING"),
+        signal_word=ghs.get("signal_word", ""),
         ghs_pictogram_codes=ghs.get("ghs_pictogram_codes", []),
         hazard_statements=ghs.get("hazard_statements", []),
         precautionary_statements=ghs.get("precautionary_statements", []),

@@ -1801,3 +1801,19 @@ a.btn-pill-primary { text-decoration: none; }
   .incomplete-modal-card { max-height: 90vh; overflow-y: auto; }
   .incomplete-modal-actions { flex-direction: column; }
 }
+.doc h3 { font-family: var(--font-head); font-size: 14px; margin: 18px 0 6px; }
+.doc ol { padding-left: 20px; }
+.doc h2 { scroll-margin-top: 110px; }
+
+/* Chat */
+main section#section-copilot { scroll-margin-top: 70px; }
+.copilot-suggestions { padding: 0 0 12px; margin-bottom: 12px; border-bottom: 1px solid var(--grid-line); }
+.chat-area { height: clamp(300px, calc(100dvh - 470px), 520px); padding-right: 8px; }
+.chat-msg { flex-shrink: 0; }
+.chat-msg.bot { max-width: 88%; }
+@media screen and (max-width: 900px) {
+  main section#section-copilot { scroll-margin-top: 104px; }
+  #section-copilot .result-panel { padding: 16px 14px; }
+  .chat-msg, .chat-msg.bot { max-width: 92%; }
+  .chat-area { height: clamp(280px, calc(100dvh - 500px), 520px); }
+}

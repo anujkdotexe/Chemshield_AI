@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet"
     href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500&display=swap" />
-  <link rel="stylesheet" href="/static/styles.css?v=5.0.0" />
+  <link rel="stylesheet" href="/static/styles.css?v=6.3.0" />
 </head>
 
 <body>
@@ -27,41 +27,199 @@
   <main class="main-content blueprint-bg" role="main">
     <article class="doc">
       <div class="result-panel">
-        <h1>API</h1>
-        <p>The site uses these endpoints, and you can call them too. All bodies are JSON. No key is needed. Usage is limited per visitor per minute and for everyone per day.</p>
-
-        <h2>Check a mix</h2>
-        <p><code>POST /api/v1/audit</code> returns the verdict, findings and steps.</p>
+        <h1>Agent API</h1>
+<p>The website uses these endpoints and you can call them too. No key is needed. Request bodies are JSON. The base address is <code>https://chemshield.anujkdotexe.in</code>.</p>
+<ul>
+  <li><a href="#how">How the agent works</a></li>
+  <li><a href="#endpoints">Endpoints</a></li>
+  <li><a href="#audit">Check a mix</a></li>
+  <li><a href="#stream">Follow a check as it runs</a></li>
+  <li><a href="#pdf">Data sheet as PDF</a></li>
+  <li><a href="#chat">Chat</a></li>
+  <li><a href="#errors">Errors and limits</a></li>
+</ul>
+<h2 id="how">How the agent works</h2>
+<ol>
+<li>A language model (Gemini, with OpenRouter as backup) reads your note and lists the chemicals, amounts, containers and temperatures.</li>
+<li>The agent investigates: it picks a tool, reads the result and picks the next one, for at most 8 steps.</li>
+<li>Any listed item the agent did not check is checked anyway.</li>
+<li>Fixed rules in the code decide the verdict.</li>
+<li>The model writes the summary. If asked, it drafts the data sheet, which is then proofread by code and rewritten up to 2 more times if something is missing.</li>
+</ol>
+<h3>Agent tools</h3>
+<ul>
+  <li><code>audit_chemical(name)</code>: check one listed chemical at its stated amount</li>
+  <li><code>audit_equipment(name)</code>: check one listed container at its stated temperature</li>
+  <li><code>hazard_profile(name)</code>: hazard data from PubChem</li>
+  <li><code>search_regulations(query)</code>: search the stored rule text</li>
+  <li><code>what_if_chemical(name, concentration)</code>: test a different amount</li>
+  <li><code>what_if_equipment(name, temperature_c)</code>: test a different container or temperature</li>
+  <li><code>request_sds()</code>: ask for a data sheet, only when your note asks for one</li>
+  <li><code>finish(recommendations, concerns, needs_review)</code>: end the investigation</li>
+</ul>
+<h3>How the verdict is decided</h3>
+<ul>
+  <li><code>REJECTED</code>: a chemical is over its limit, a container is heated above its rating, or something would boil</li>
+  <li><code>REVIEW_REQUIRED</code>: a limit or container is unknown, no container is given, units cannot be compared, or a data sheet fails the proofread</li>
+  <li><code>APPROVED</code>: every check passed</li>
+</ul>
+<p>The model cannot turn a failed check into a pass. It can only move <code>APPROVED</code> to <code>REVIEW_REQUIRED</code>. A ppm figure is compared with an air limit only when your note says it is an air or vapour level.</p>
+<h2 id="endpoints">Endpoints</h2>
+<ul>
+  <li><code>POST /api/v1/audit</code>: check a mix and get the whole result at once</li>
+  <li><code>POST /api/v1/stream</code>: the same check with progress as it runs</li>
+  <li><code>GET /api/v1/stream</code>: the same, with <code>input_text</code>, <code>intent</code>, <code>region</code> and <code>language</code> in the address. The note then appears in server address logs, so prefer <code>POST</code></li>
+  <li><code>POST /api/v1/sds/pdf</code>: the data sheet as a PDF</li>
+  <li><code>POST /api/v1/chat</code>: ask a question</li>
+  <li><code>GET /api/v1/examples</code>: the example notes, as <code>{key: {title, input}}</code></li>
+  <li><code>GET /healthz</code>: returns <code>{"status": "ok"}</code></li>
+</ul>
+<h2 id="audit">Check a mix</h2>
+<p><code>POST /api/v1/audit</code></p>
+<h3>Request fields</h3>
+<ul>
+  <li><code>user_input</code> (text, required): your note, up to 2000 characters</li>
+  <li><code>intent</code>: <code>audit</code> (default), or <code>full</code> to also write a data sheet. <code>sds</code> and <code>audit_and_sds</code> do the same as <code>full</code></li>
+  <li><code>region</code>: <code>US</code> (default), <code>EU</code>, <code>JP</code>, <code>CA</code> or <code>GB</code></li>
+  <li><code>language</code> of the data sheet: <code>en</code> (default), <code>es</code>, <code>fr</code>, <code>de</code> or <code>ja</code></li>
+</ul>
+<h3>curl</h3>
 <pre>curl https://chemshield.anujkdotexe.in/api/v1/audit \
   -H "Content-Type: application/json" \
-  -d '{"user_input": "70% isopropanol and 30% water in a polypropylene bottle at 25°C"}'</pre>
-        <ul>
-          <li><code>user_input</code>: your note, up to 2000 characters</li>
-          <li><code>intent</code>: <code>audit</code> (default), or <code>full</code> to also write a data sheet</li>
-          <li><code>region</code>: <code>US</code> (default), <code>EU</code>, <code>JP</code>, <code>CA</code> or <code>GB</code></li>
-          <li><code>language</code>: <code>en</code> (default), <code>es</code>, <code>fr</code>, <code>de</code> or <code>ja</code></li>
-        </ul>
+  -d '{"user_input": "6% benzene and 94% water, heated to 120C in a soda lime glass beaker"}'</pre>
+<h3>PowerShell</h3>
+<pre>$body = @{ user_input = '6% benzene and 94% water, heated to 120C in a soda lime glass beaker' } | ConvertTo-Json
+$r = Invoke-RestMethod https://chemshield.anujkdotexe.in/api/v1/audit -Method Post -ContentType 'application/json' -Body $body
+$r.compliance_report.overall_approval_status
+$r.compliance_report.summary</pre>
+<h3>Example response</h3>
+<p>Shortened. Wording and steps differ from run to run.</p>
+<pre>{
+  "compliance_report": {
+    "overall_approval_status": "REJECTED",
+    "summary": "Benzene is over its limit and the beaker is heated above its rating.",
+    "chemical_flags": [
+      {
+        "chemical_name": "Benzene",
+        "is_compliant": false,
+        "status": "NON_COMPLIANT",
+        "detected_concentration": "6%",
+        "regulatory_limit": "at most 0.1% by volume",
+        "source_citation": "29 CFR 1910.1028",
+        "retrieval_source": "master_db"
+      }
+    ],
+    "hardware_flags": [
+      {
+        "equipment_name": "soda-lime glass beaker",
+        "target_temperature_celsius": 120.0,
+        "max_safe_temperature_celsius": 100.0,
+        "is_safe": false,
+        "status": "UNSAFE"
+      }
+    ],
+    "agent_recommendations": [
+      "Heat to 60°C in a borosilicate glass beaker."
+    ]
+  },
+  "trace": [
+    {
+      "agent": "Supervisor",
+      "action": "Read your note",
+      "observation": "Chemicals found: 2. Equipment found: 1.",
+      "timestamp_ms": 1798368658021,
+      "duration_ms": 1512,
+      "status": "success",
+      "action_source": "model_selected"
+    }
+  ],
+  "sds_document": null
+}</pre>
+<h3>Response fields</h3>
+<ul>
+  <li><code>compliance_report.overall_approval_status</code>: <code>APPROVED</code>, <code>REVIEW_REQUIRED</code> or <code>REJECTED</code></li>
+  <li><code>compliance_report.summary</code>: the explanation in words</li>
+  <li><code>compliance_report.chemical_flags[]</code>: <code>chemical_name</code>, <code>detected_concentration</code>, <code>status</code> (<code>COMPLIANT</code>, <code>NON_COMPLIANT</code>, <code>REVIEW_REQUIRED</code> or <code>UNKNOWN</code>), <code>is_compliant</code>, <code>regulatory_limit</code>, <code>source_citation</code>, <code>retrieval_source</code></li>
+  <li><code>compliance_report.hardware_flags[]</code>: <code>equipment_name</code>, <code>target_temperature_celsius</code>, <code>max_safe_temperature_celsius</code>, <code>status</code>, <code>is_safe</code></li>
+  <li><code>compliance_report.boundary_warnings[]</code>: amounts or temperatures that are physically impossible or suspect</li>
+  <li><code>compliance_report.agent_recommendations[]</code>, <code>agent_concerns[]</code>, <code>verified_alternatives[]</code>: what the agent suggests, what worries it, and fixes it tested</li>
+  <li><code>compliance_report.cache_status</code>, <code>llm_provider_used</code>, <code>metrics</code>: how the run was served</li>
+  <li><code>trace[]</code>: the steps taken, with the fields listed under <code>step</code> below</li>
+  <li><code>sds_document</code>: <code>null</code> unless a data sheet was asked for. Otherwise <code>product_name</code>, <code>revision_date</code>, <code>prepared_by</code>, <code>standard</code>, <code>signal_word</code>, <code>pictogram_codes[]</code> and <code>sections[]</code> (<code>section_number</code>, <code>title</code>, <code>content</code>)</li>
+  <li><code>sds_html</code>: the same sheet as a web page, or <code>null</code></li>
+  <li><code>reflection_passed</code>, <code>reflection_iterations</code>, <code>total_latency_seconds</code>: proofread result and timing</li>
+</ul>
+<h2 id="stream">Follow a check as it runs</h2>
+<p><code>POST /api/v1/stream</code> takes the same fields and answers with server sent events. Each event is an <code>event:</code> line and a <code>data:</code> line holding JSON.</p>
+<h3>curl</h3>
+<pre>curl -N https://chemshield.anujkdotexe.in/api/v1/stream \
+  -H "Content-Type: application/json" \
+  -d '{"user_input": "6% benzene and 94% water, heated to 120C in a soda lime glass beaker"}'</pre>
+<h3>PowerShell</h3>
+<pre>$body = @{ user_input = '6% benzene and 94% water, heated to 120C in a soda lime glass beaker' } | ConvertTo-Json
+(Invoke-WebRequest https://chemshield.anujkdotexe.in/api/v1/stream -Method Post -ContentType 'application/json' -Body $body -UseBasicParsing).Content</pre>
+<p>PowerShell prints everything when the run ends. Use curl to watch events arrive.</p>
+<h3>Events</h3>
+<ul>
+  <li><code>start</code>: <code>{"message"}</code></li>
+  <li><code>progress</code>: <code>{"stage"}</code>. <code>audit</code> means the note has been read, <code>verdict</code> means the verdict is decided, <code>sds</code> means the data sheet is being written. A saved result can skip these</li>
+  <li><code>heartbeat</code>: <code>{"message"}</code>, sent if nothing else has happened for two minutes</li>
+  <li><code>step</code>: <code>agent</code>, <code>action</code>, <code>observation</code>, <code>status</code> (<code>success</code>, <code>warning</code> or <code>error</code>), <code>duration_ms</code>, <code>timestamp_ms</code>, <code>action_source</code> (<code>model_selected</code> or <code>guardrail_override</code>). Steps are sent after the checks finish</li>
+  <li><code>result</code>: the same object <code>/api/v1/audit</code> returns</li>
+  <li><code>error</code>: <code>{"error"}</code>, and the stream ends</li>
+</ul>
+<h3>Example events</h3>
+<pre>event: start
+data: {"message": "Check started"}
 
-        <h2>Follow a check as it runs</h2>
-        <p><code>POST /api/v1/stream</code> takes the same fields and sends server sent events: <code>start</code>, <code>log</code>, <code>step</code>, then <code>result</code> or <code>error</code>.</p>
+event: progress
+data: {"stage": "audit"}
 
-        <h2>Data sheet as PDF</h2>
-        <p><code>POST /api/v1/sds/pdf</code> takes the same fields and returns a PDF.</p>
+event: progress
+data: {"stage": "verdict"}
 
-        <h2>Chat</h2>
-        <p><code>POST /api/v1/chat</code> returns the answer in <code>response</code>.</p>
-        <ul>
-          <li><code>message</code>: your question, up to 2000 characters</li>
-          <li><code>history</code>: earlier turns as <code>{"role", "content"}</code>, up to 20</li>
-          <li><code>formulation_context</code> and <code>audit_summary</code>: optional, the mix you are asking about</li>
-        </ul>
+event: step
+data: {"agent": "Supervisor", "action": "Read your note", "observation": "Chemicals found: 2. Equipment found: 1.", "timestamp_ms": 1798368658021, "duration_ms": 1512, "status": "success", "action_source": "model_selected"}
 
-        <h2>Other</h2>
-        <p><code>GET /api/v1/examples</code> lists the example notes. <code>GET /healthz</code> says whether the server is up.</p>
-
-        <h2>Errors</h2>
-        <p>Errors come back as <code>{"detail": "..."}</code>: 400 or 422 for bad input, 429 when a limit is reached and 500 when something fails on the server.</p>
-        <p>What happens to what you send is described on the <a href="/privacy">privacy page</a>.</p>
+event: result
+data: {"compliance_report": {...}, "trace": [...]}</pre>
+<h2 id="pdf">Data sheet as PDF</h2>
+<p><code>POST /api/v1/sds/pdf</code> takes the same fields, always writes a data sheet and returns <code>application/pdf</code>. It can take a minute. The sheet is a draft that a safety professional must review.</p>
+<h3>curl</h3>
+<pre>curl -o sheet.pdf https://chemshield.anujkdotexe.in/api/v1/sds/pdf \
+  -H "Content-Type: application/json" \
+  -d '{"user_input": "6% benzene and 94% water, heated to 120C in a soda lime glass beaker"}'</pre>
+<h3>PowerShell</h3>
+<pre>$body = @{ user_input = '6% benzene and 94% water, heated to 120C in a soda lime glass beaker' } | ConvertTo-Json
+Invoke-WebRequest https://chemshield.anujkdotexe.in/api/v1/sds/pdf -Method Post -ContentType 'application/json' -Body $body -OutFile sheet.pdf -UseBasicParsing</pre>
+<h2 id="chat">Chat</h2>
+<p><code>POST /api/v1/chat</code></p>
+<ul>
+  <li><code>message</code> (text, required): up to 2000 characters</li>
+  <li><code>history</code>: up to 20 earlier turns as <code>{"role": "user" or "assistant", "content"}</code></li>
+  <li><code>formulation_context</code>: the mix you are asking about. Only the first 500 characters are used</li>
+  <li><code>audit_summary</code>: the summary from your last check, up to 1000 characters</li>
+</ul>
+<h3>curl</h3>
+<pre>curl https://chemshield.anujkdotexe.in/api/v1/chat \
+  -H "Content-Type: application/json" \
+  -d '{"message": "What is the OSHA limit for benzene?"}'</pre>
+<h3>PowerShell</h3>
+<pre>$body = @{ message = 'What is the OSHA limit for benzene?' } | ConvertTo-Json
+$r = Invoke-RestMethod https://chemshield.anujkdotexe.in/api/v1/chat -Method Post -ContentType 'application/json' -Body $body
+$r.response</pre>
+<p>The reply has <code>response</code>, <code>latency_seconds</code>, <code>cache_hit</code>, <code>grounding_precision</code> and <code>instruction_score</code>. The last two are rough self checks, not proof the answer is right. If the model cannot answer, you still get status 200 with an apology in <code>response</code>.</p>
+<h2 id="errors">Errors and limits</h2>
+<p>Errors are JSON: <code>{"detail": "..."}</code>.</p>
+<ul>
+  <li><code>400</code>: the note or message is empty, or the note is over 2000 characters</li>
+  <li><code>422</code>: a field is missing or has the wrong type, or a chat field is too long</li>
+  <li><code>429</code>: a usage limit was reached</li>
+  <li><code>500</code>: something failed on the server</li>
+</ul>
+<p>Limits are 6 requests a minute for each visitor and 150 a day for everyone together, shared by the check, stream, PDF and chat endpoints. The counts are kept by each server instance, so they reset when it restarts.</p>
+<p>Web pages on other sites cannot call the API from the browser. Call it from your own server or a terminal.</p>
+<p>What happens to what you send is described on the <a href="/privacy">privacy page</a>.</p>
       </div>
     </article>
   </main>

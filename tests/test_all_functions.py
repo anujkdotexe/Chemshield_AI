@@ -199,6 +199,13 @@ class TestChemicalAgent(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(flag.status, "NON_COMPLIANT")
         self.assertFalse(flag.is_compliant)
 
+    async def test_ppm_counts_against_the_limit_only_as_an_air_level(self):
+        mixed, _ = await check_single_chemical("toluene", "500 ppm", text="Formulation: 500 ppm Toluene at 90C.")
+        self.assertEqual(mixed.status, "REVIEW_REQUIRED")
+        for note in ("Air sample showed 500 ppm toluene.", "500 ppm of toluene vapour in the booth."):
+            flag, _ = await check_single_chemical("toluene", "500 ppm", text=note)
+            self.assertEqual(flag.status, "NON_COMPLIANT", note)
+
     @patch("src.agents.chemical_agent._search_chemical_safety", new_callable=AsyncMock)
     async def test_missing_concentration_returns_review_required(self, mock_web):
         mock_web.return_value = {"ppm": 1.0, "citation": "test citation"}
@@ -327,7 +334,7 @@ class TestChemicalAgentFailClosed(unittest.IsolatedAsyncioTestCase):
         # Benzene is in MASTER_CHEMICAL_DATABASE: so it will be found there first
         # regardless of the stale cache entry
         from src.agents.chemical_agent import check_single_chemical
-        flag, is_relevant = await check_single_chemical("benzene", "5 ppm")
+        flag, is_relevant = await check_single_chemical("benzene", "5 ppm", text="Air sample: 5 ppm benzene.")
         # Master DB has benzene PEL=1.0 ppm, so 5 ppm should be NON_COMPLIANT
         self.assertFalse(flag.is_compliant)
         self.assertEqual(flag.status, "NON_COMPLIANT")

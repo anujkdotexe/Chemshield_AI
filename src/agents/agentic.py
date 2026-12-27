@@ -15,7 +15,7 @@ import os
 import re
 import time
 
-from src.agents.chemical_agent import check_single_chemical
+from src.agents.chemical_agent import check_single_chemical, is_air_level
 from src.agents.hardware_agent import run_hardware_agent
 from src.agents.intelligence_agent import run_intelligence_agent
 from src.core.constants import BOILING_POINTS_CELSIUS
@@ -71,7 +71,9 @@ class _Investigation:
         chem = self._find(self.state.chemicals, name)
         if chem is None:
             return f"'{name}' is not in the formulation. Use what_if_chemical for alternatives."
-        flag, _ = await check_single_chemical(chem.name, chem.concentration or "", self.state.region)
+        flag, _ = await check_single_chemical(
+            chem.name, chem.concentration or "", self.state.region, self.state.user_input
+        )
         self.state.chemical_flags = [f for f in self.state.chemical_flags if f.chemical_name != flag.chemical_name]
         self.state.chemical_flags.append(flag)
         return f"{flag.chemical_name} {flag.detected_concentration}: {flag.status}; limit {flag.regulatory_limit}"
@@ -93,8 +95,15 @@ class _Investigation:
         return (f"{flag.equipment_name} at {flag.target_temperature_celsius}C: {flag.status}; "
                 f"maximum {flag.max_safe_temperature_celsius}C")
 
-    async def what_if_chemical(self, name: str, concentration: str) -> str:
-        flag, _ = await check_single_chemical(str(name), str(concentration), self.state.region)
+    async def what_if_chemical(self, name: str, concentration: str = "") -> str:
+        if not str(concentration).strip():
+            return "Give a concentration to test, for example 0.05% or 1 ppm."
+        # A ppm figure is an air level here only if the user's own figure for it was one.
+        chem = self._find(self.state.chemicals, name)
+        in_air = chem is not None and is_air_level(self.state.user_input, chem.concentration or "")
+        amount = f"{concentration} in air" if in_air else str(concentration)
+        flag, _ = await check_single_chemical(str(name), amount, self.state.region)
+        flag.detected_concentration = str(concentration)
         if flag.status == "COMPLIANT":
             self.verified.append(f"Use {concentration} {flag.chemical_name} (limit: {flag.regulatory_limit})")
         return f"What-if only: {flag.chemical_name} {concentration}: {flag.status}; limit {flag.regulatory_limit}"
@@ -119,8 +128,8 @@ class _Investigation:
         if self._find(self.state.chemicals, name):
             self.state.pubchem_data.update(probe.pubchem_data)
         data = next(iter(probe.pubchem_data.values()), {})
-        hazards = "; ".join(data.get("hazard_statements", [])[:5]) or "none found"
-        return f"{name}: signal word {data.get('signal_word')}. Hazards: {hazards}"
+        hazards = "; ".join(data.get("hazard_statements", [])) or "none found"
+        return f"{name}: signal word {data.get('signal_word') or 'none listed'}. Hazards: {hazards}"
 
     async def search_regulations(self, query: str) -> str:
         hits = query_regulations(str(query), self.state.region)

@@ -3,7 +3,7 @@ ChemShield AI: FastAPI Application Server.
 
 Provides REST and Server-Sent Events (SSE) endpoints for:
 - Automated OSHA compliance auditing and risk assessment
-- Live streaming execution traces and diagnostic logs
+- Live streaming of progress and agent steps
 - Context-aware multi-turn chemical safety Copilot chat
 - Full 16-section GHS Safety Data Sheet (SDS) PDF generation
 - Example laboratory formulation scenario catalogs
@@ -214,19 +214,12 @@ async def audit_endpoint(req: AuditRequest):
         raise HTTPException(status_code=400, detail=f"Input text exceeds maximum length of {MAX_INPUT_LENGTH} characters.")
 
     _request_id.set(uuid.uuid4().hex)
-    log_buffer: list[str] = []
-    handler = _make_buffer_handler(log_buffer)
-    logger.addHandler(handler)
     try:
         result = await run_supervisor(req.user_input.strip(), intent=req.intent, region=req.region, language=req.language)
-        payload = result.model_dump()
-        payload["logs"] = log_buffer[:]
-        return JSONResponse(content=payload)
+        return JSONResponse(content=result.model_dump())
     except Exception as e:
         logger.error(f"audit_endpoint error: {e}")
         raise HTTPException(status_code=500, detail=GENERIC_ERROR)
-    finally:
-        logger.removeHandler(handler)
 
 
 @app.post("/api/v1/stream", dependencies=[Depends(enforce_usage_limit)])
@@ -238,10 +231,10 @@ async def stream_audit_post(req: AuditRequest):
 @app.get("/api/v1/stream", dependencies=[Depends(enforce_usage_limit)])
 async def stream_audit_endpoint(input_text: str, intent: Intent = Intent.AUDIT, region: str = "US", language: str = "en"):
     """
-    Stream live execution trace steps and diagnostic logs via Server-Sent Events (SSE).
+    Stream progress, steps and the result as Server-Sent Events (SSE).
 
-    Attaches a per-request QueueHandler to the shared logger to stream log events
-    to the UI in real time as each agent executes.
+    A per-request logging handler turns stage markers into progress events.
+    Log lines themselves are never sent.
 
     Args:
         input_text (str): Lab formulation text.
@@ -250,7 +243,7 @@ async def stream_audit_endpoint(input_text: str, intent: Intent = Intent.AUDIT, 
         language (str): Output language code (e.g., 'en', 'es').
 
     Returns:
-        StreamingResponse: SSE stream emitting 'start', 'log', 'step', 'result', and 'error' events.
+        StreamingResponse: SSE stream emitting 'start', 'progress', 'step', 'result', and 'error' events.
 
     Raises:
         HTTPException: 400 if input text is empty or exceeds MAX_INPUT_LENGTH.
@@ -262,10 +255,10 @@ async def stream_audit_endpoint(input_text: str, intent: Intent = Intent.AUDIT, 
 
     # =========================================================================
     # WORKFLOW STAGE: REAL-TIME TELEMETRY & SSE STREAMING DISPATCH
-    # 1. Attaches a thread-safe QueueHandler to capture runtime log messages.
+    # 1. Attaches a thread-safe QueueHandler to notice stage changes.
     # 2. Emits an initial 'start' handshake event over the HTTP SSE stream.
     # 3. Spawns the supervisor orchestration pipeline as an asynchronous background task.
-    # 4. Streams live logs ('log' events) and keep-alive heartbeats to the UI.
+    # 4. Streams stage changes ('progress' events) and keep-alive heartbeats to the UI.
     # 5. Emits structured execution traces ('step' events) and final results ('result' event).
     # 6. Cleans up handlers and terminates the stream cleanly.
     # =========================================================================
@@ -276,7 +269,7 @@ async def stream_audit_endpoint(input_text: str, intent: Intent = Intent.AUDIT, 
     logger.addHandler(queue_handler)
 
     async def event_generator():
-        yield _sse("start", {"message": f"Initializing ChemShield AI pipeline (intent='{intent}', region='{region}', lang='{language}')..."})
+        yield _sse("start", {"message": "Check started"})
 
         result_holder: dict = {}
         error_holder: dict = {}
@@ -294,15 +287,15 @@ async def stream_audit_endpoint(input_text: str, intent: Intent = Intent.AUDIT, 
 
         task = asyncio.create_task(run_pipeline())
 
-        # Stream log lines until sentinel
+        # Stream stage changes until sentinel
         while True:
             try:
                 msg = await asyncio.wait_for(log_queue.get(), timeout=120.0)
                 if msg is None:
                     break
-                yield _sse("log", {"message": msg})
+                yield _sse("progress", {"stage": msg})
             except asyncio.TimeoutError:
-                yield _sse("heartbeat", {"message": "Pipeline running..."})
+                yield _sse("heartbeat", {"message": "Still working"})
 
         await task
 
@@ -438,7 +431,7 @@ def _sse(event: str, data: dict) -> str:
     Format a Server-Sent Event frame.
 
     Args:
-        event (str): Event name identifier (e.g. 'log', 'step', 'result').
+        event (str): Event name identifier (e.g. 'progress', 'step', 'result').
         data (dict): Payload dictionary serialized as JSON.
 
     Returns:
@@ -447,30 +440,18 @@ def _sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
 
-def _make_buffer_handler(target: list[str]) -> logging.Handler:
-    """
-    Create a lightweight logging Handler that appends records to an in-memory list.
-
-    Args:
-        target (list[str]): Mutable list receiving formatted log strings.
-
-    Returns:
-        logging.Handler: Configured logging handler.
-    """
-    class _BufferHandler(logging.Handler):
-        def emit(self, record: logging.LogRecord) -> None:
-            target.append(self.format(record))
-
-    h = _BufferHandler()
-    owner = _request_id.get()
-    h.addFilter(lambda record: _request_id.get() == owner)
-    h.setFormatter(logging.Formatter("[%(asctime)s] %(levelname)s - %(message)s", "%H:%M:%S"))
-    return h
+# Log lines that mark the start of a stage. Only the stage name is sent out.
+_STAGE_MARKERS = (
+    ("[Supervisor] Extracted", "audit"),
+    ("Safety Verdict calculated", "verdict"),
+    ("Dispatching SDSAuthorAgent", "sds"),
+    ("to generate SDS", "sds"),
+)
 
 
 def _make_queue_handler(queue: asyncio.Queue, loop: asyncio.AbstractEventLoop) -> logging.Handler:
     """
-    Create a thread-safe logging Handler that pushes records into an asyncio Queue.
+    Create a thread-safe logging Handler that pushes stage names into an asyncio Queue.
 
     Args:
         queue (asyncio.Queue): Target queue receiving formatted log messages.
@@ -481,14 +462,16 @@ def _make_queue_handler(queue: asyncio.Queue, loop: asyncio.AbstractEventLoop) -
     """
     class _QueueHandler(logging.Handler):
         def emit(self, record: logging.LogRecord) -> None:
-            msg = self.format(record)
+            message = record.getMessage()
+            stage = next((name for marker, name in _STAGE_MARKERS if marker in message), None)
+            if stage is None:
+                return
             try:
-                loop.call_soon_threadsafe(queue.put_nowait, msg)
+                loop.call_soon_threadsafe(queue.put_nowait, stage)
             except (asyncio.QueueFull, RuntimeError) as e:
-                logger.debug(f"QueueHandler dropped log: {e}")
+                logger.debug(f"QueueHandler dropped a stage: {e}")
 
     h = _QueueHandler()
     owner = _request_id.get()
     h.addFilter(lambda record: _request_id.get() == owner)
-    h.setFormatter(logging.Formatter("[%(asctime)s] %(levelname)s - %(message)s", "%H:%M:%S"))
     return h

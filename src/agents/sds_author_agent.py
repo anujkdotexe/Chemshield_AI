@@ -426,7 +426,7 @@ async def run_sds_author_agent(state: AgentState) -> AgentState:
     ghs_hazards_from_pubchem = []
     for p_data in state.pubchem_data.values():
         if isinstance(p_data, dict):
-            for stmt in p_data.get("hazard_statements", [])[:5]:
+            for stmt in p_data.get("hazard_statements", []):
                 if stmt and stmt not in ghs_hazards_from_pubchem:
                     ghs_hazards_from_pubchem.append(stmt)
 

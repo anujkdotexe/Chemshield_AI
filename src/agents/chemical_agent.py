@@ -51,6 +51,21 @@ _PPM_LIMIT_PATTERN = re.compile(
 _PCT_LIMIT_PATTERN = re.compile(r'(\d+(?:\.\d+)?)%\s*by volume', re.IGNORECASE)
 _CITATION_PATTERN = re.compile(r'Source:\s*(.+)')
 
+# Words that say a ppm figure was measured in air, not mixed into a liquid.
+_AIR_WORDS = r"(?:airborne|vapou?rs?\b|(?:in|of) (?:the )?(?:\w+ )?air\b|air (?:level|concentration|sample|reading|monitoring)|exposure level)"
+
+
+def is_air_level(text: str, conc_str: str) -> bool:
+    'True only when the note says this ppm figure is an air or vapour level.'
+    number = _CONC_VAL_PATTERN.search(conc_str or "")
+    if not number:
+        return False
+    if re.search(_AIR_WORDS, conc_str, re.IGNORECASE):
+        return True
+    figure = rf"(?<![\d.]){re.escape(number.group())}\s*ppm"
+    near = r"(?:(?!\d\s*ppm)[^.;\n]){0,40}?"
+    return bool(re.search(f"{figure}{near}{_AIR_WORDS}|{_AIR_WORDS}{near}{figure}", text or "", re.IGNORECASE))
+
 
 def _parse_limits(rag_docs: list[str]) -> dict:
     """
@@ -294,7 +309,9 @@ def _get_master_db_limits(name: str) -> dict | None:
     return result
 
 
-async def check_single_chemical(name: str, conc_str: str, region: str = "US") -> tuple[ChemicalFlag, bool]:
+async def check_single_chemical(
+    name: str, conc_str: str, region: str = "US", text: str = ""
+) -> tuple[ChemicalFlag, bool]:
     """
     Evaluate a single chemical against its regulatory limits using the 5-layer strategy.
 
@@ -309,7 +326,8 @@ async def check_single_chemical(name: str, conc_str: str, region: str = "US") ->
     Unit handling:
     - If input is % and limit is % -> direct comparison
     - If input is % and only ppm limit -> REVIEW_REQUIRED (units incompatible)
-    - If input is ppm and limit is ppm -> direct comparison
+    - If input is ppm, the note says it is an air level and limit is ppm -> direct comparison
+    - If input is ppm in a mixture -> REVIEW_REQUIRED (not an air level)
     - If concentration is missing -> REVIEW_REQUIRED (cannot evaluate)
     - If no limit found -> UNKNOWN (fail-closed)
 
@@ -317,6 +335,7 @@ async def check_single_chemical(name: str, conc_str: str, region: str = "US") ->
         name: Chemical name (may be a CAS number: resolved by entity extractor).
         conc_str: Concentration string from user input (e.g., '6%', '500 ppm').
         region: Regulatory region code.
+        text: The user's note, read to see whether a ppm figure is an air level.
 
     Returns:
         Tuple of (ChemicalFlag, is_relevant_flag).
@@ -431,6 +450,12 @@ async def check_single_chemical(name: str, conc_str: str, region: str = "US") ->
         is_compliant = False
         status = "REVIEW_REQUIRED"
 
+    elif is_ppm and limits.get("ppm") is not None and conc_val is not None and not is_air_level(text, conc_str):
+        regulatory_limit = (
+            f"{limits['ppm']:g} ppm in air. Your {conc_val:g} ppm is not described as an air level, "
+            f"so a safety professional needs to check this."
+        )
+
     elif is_ppm and limits.get("ppm") is not None and conc_val is not None:
         # Direct comparison: airborne ppm vs airborne ppm limit
         regulatory_limit = f"{limits['ppm']:g} ppm in air (8 hour average)"
@@ -502,7 +527,9 @@ async def run_chemical_agent(state: AgentState) -> AgentState:
     # 5. Stores flags on the shared AgentState blackboard.
     # =========================================================================
     logger.info(f"[ChemicalAgent] Evaluating {len(state.chemicals)} chemicals concurrently for region {state.region}...")
-    tasks = [check_single_chemical(c.name, c.concentration or "", state.region) for c in state.chemicals]
+    tasks = [
+        check_single_chemical(c.name, c.concentration or "", state.region, state.user_input) for c in state.chemicals
+    ]
     results = await asyncio.gather(*tasks)
 
     flags = [res[0] for res in results]

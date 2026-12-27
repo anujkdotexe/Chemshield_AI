@@ -7,7 +7,7 @@
 | ppm | How much vapour is in the air a worker breathes | 200 ppm toluene in air |
 | % | How much of a liquid mix is one ingredient | 6% benzene in water |
 
-One cannot be turned into the other without knowing how the mix is used. When the only limit is in ppm and the note gives %, ChemShield asks for expert review.
+One cannot be turned into the other without knowing how the mix is used. When the only limit is in ppm and the note gives %, ChemShield asks for expert review. It does the same for a ppm figure that the note does not describe as an air or vapour level.
 
 Benzene also has a built in limit of 0.1% for liquid mixes, so 6% benzene is rejected.
 

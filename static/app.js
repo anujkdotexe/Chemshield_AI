@@ -66,11 +66,9 @@ document.addEventListener('DOMContentLoaded', () => {
     sections.forEach(sec => sec.classList.toggle('hidden', sec.id !== `section-${id}`));
     showHome(false);
     history.replaceState(null, '', `#${id}`);
-    // On phones the form fills the screen, so bring the chosen tab into view.
-    if (window.matchMedia('(max-width: 900px)').matches) {
-      if (id === 'audit') window.scrollTo({ top: 0, behavior: 'instant' });
-      else $(`section-${id}`).scrollIntoView({ behavior: 'instant' });
-    }
+    // The form sits above the other tabs, so bring the chosen tab into view.
+    if (id === 'audit') window.scrollTo({ top: 0, behavior: 'instant' });
+    else $(`section-${id}`).scrollIntoView({ behavior: 'instant' });
   }
 
   tabs.forEach(btn => btn.addEventListener('click', () => activateSection(btn.dataset.section)));
@@ -196,12 +194,6 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // A step is only marked done when the server says the next one has begun.
-  function followLog(message) {
-    if (message.includes('[Supervisor] Extracted')) advanceTo('audit');
-    else if (message.includes('Safety Verdict calculated')) advanceTo('verdict');
-    else if (message.includes('Dispatching SDSAuthorAgent') || message.includes('to generate SDS')) advanceTo('sds');
-  }
-
   function setRunning(on, intent) {
     running = on;
     [cardRunBtn, globalRunBtn, generateSdsBtn, $('select-region'), $('select-language')]
@@ -251,7 +243,7 @@ document.addEventListener('DOMContentLoaded', () => {
           const data = frame.match(/^data: (.*)$/m)?.[1];
           if (!data) continue;
           const payload = JSON.parse(data);
-          if (event === 'log') followLog(payload.message);
+          if (event === 'progress') advanceTo(payload.stage);
           if (event === 'error') throw new Error(payload.error);
           if (event === 'result') result = payload;
         }
@@ -490,7 +482,9 @@ document.addEventListener('DOMContentLoaded', () => {
     meta.textContent = sender === 'user' ? 'You' : 'ChemShield AI';
     wrapper.append(bubble, meta);
     chatBox.appendChild(wrapper);
-    chatBox.scrollTop = chatBox.scrollHeight;
+    // Show a reply from its first line, however long it is.
+    if (sender === 'user') chatBox.scrollTop = chatBox.scrollHeight;
+    else chatBox.scrollTop += wrapper.getBoundingClientRect().top - chatBox.getBoundingClientRect().top;
     return wrapper;
   }
 
@@ -523,7 +517,7 @@ document.addEventListener('DOMContentLoaded', () => {
       chatInput.value = message;
     } finally {
       sendChatBtn.disabled = false;
-      chatInput.focus();
+      chatInput.focus({ preventScroll: true });
     }
   }
 
