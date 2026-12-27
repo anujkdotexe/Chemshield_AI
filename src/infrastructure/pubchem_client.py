@@ -224,6 +224,8 @@ async def get_pubchem_ghs(cid: int) -> dict[str, Any]:
                                 ghs_info["ghs_pictogram_codes"].append(code)
                 elif "Hazard" in heading:
                     for v in values:
+                        # Drop PubChem's share of reports, asterisks and bracketed class names.
+                        v = re.sub(r"\s*\[.*$|\s*\([\d.]+%\)|\s*\*+", "", v).strip()
                         if _H_CODE_PATTERN.search(v) and v not in ghs_info["hazard_statements"]:
                             ghs_info["hazard_statements"].append(v)
                 elif "Precautionary" in heading:

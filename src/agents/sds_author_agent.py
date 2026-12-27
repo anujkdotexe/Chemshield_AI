@@ -278,7 +278,7 @@ def _parse_llm_sections(raw_text: str) -> list[SDSSection] | None:
 
     # Strategy 1: Direct JSON parse
     try:
-        data = json.loads(cleaned)
+        data = json.loads(cleaned, strict=False)
         if isinstance(data, list) and len(data) >= 14:
             secs = []
             for item in data:
@@ -293,7 +293,7 @@ def _parse_llm_sections(raw_text: str) -> list[SDSSection] | None:
     match = re.search(r'\[\s*\{.*\}\s*\]', cleaned, re.DOTALL)
     if match:
         try:
-            data = json.loads(match.group())
+            data = json.loads(match.group(), strict=False)
             if isinstance(data, list) and len(data) >= 14:
                 secs = []
                 for item in data:
@@ -470,7 +470,7 @@ async def run_sds_author_agent(state: AgentState) -> AgentState:
         f"  Compliance Audit Flags: {state.chemical_flags}\n"
         f"  Reflection Feedback (corrections): {state.reflection_notes}\n\n"
         "MANDATORY GHS SDS COMPLIANCE RULES:\n"
-        "1. Section 1 MUST begin with: 'DRAFT DOCUMENT: AI-GENERATED FOR REVIEW PURPOSES ONLY. "
+        f"1. Section 1 MUST begin with this notice, written in {target_lang}: 'DRAFT DOCUMENT: AI-GENERATED FOR REVIEW PURPOSES ONLY. "
         "NOT AN OFFICIAL SDS. Requires review by a qualified Certified Safety Professional (CSP) before operational use. "
         "Emergency Contact: [TO BE VERIFIED AND COMPLETED BY RESPONSIBLE PARTY].'\n"
         "2. Section 2 MUST list ALL applicable GHS hazard pictograms derived from the GHS Pictograms list above, "
@@ -525,6 +525,8 @@ async def run_sds_author_agent(state: AgentState) -> AgentState:
             json_mode=True
         )
         parsed = _parse_llm_sections(raw_json)
+        if not parsed:
+            logger.warning(f"[SDSAuthorAgent] The model reply ({len(raw_json)} characters) was not a full sheet. Using the plain sheet.")
         if parsed and len(parsed) >= 16:
             sections = parsed
         elif parsed and len(parsed) > 0:

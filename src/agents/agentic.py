@@ -12,6 +12,7 @@ what-if tests never touch the verdict, and it can only make a verdict stricter.
 
 import json
 import os
+import re
 import time
 
 from src.agents.chemical_agent import check_single_chemical
@@ -118,7 +119,8 @@ class _Investigation:
         if self._find(self.state.chemicals, name):
             self.state.pubchem_data.update(probe.pubchem_data)
         data = next(iter(probe.pubchem_data.values()), {})
-        return f"{name}: signal={data.get('signal_word')}; hazards={data.get('hazard_statements', [])[:5]}"
+        hazards = "; ".join(data.get("hazard_statements", [])[:5]) or "none found"
+        return f"{name}: signal word {data.get('signal_word')}. Hazards: {hazards}"
 
     async def search_regulations(self, query: str) -> str:
         hits = query_regulations(str(query), self.state.region)
@@ -131,6 +133,15 @@ class _Investigation:
 
 TOOLS = ("audit_chemical", "audit_equipment", "hazard_profile", "search_regulations",
          "what_if_chemical", "what_if_equipment", "request_sds")
+
+
+_CODES = {"NON_COMPLIANT": "over the limit", "REVIEW_REQUIRED": "needs review", "COMPLIANT": "within the limit",
+          "UNSAFE": "too hot", "SAFE": "safe", "UNKNOWN": "not known"}
+
+
+def _readable(observation: str) -> str:
+    """Turn the status codes the model sees into words for the Steps page."""
+    return re.sub(r"\b(" + "|".join(_CODES) + r")\b", lambda m: _CODES[m.group(1)], observation)[:400]
 
 
 def _strings(value) -> list[str]:
@@ -178,8 +189,10 @@ async def run_agent_loop(state: AgentState) -> dict:
 
         logger.info(f"[Agent step {step}] {tool}: {observation[:200]}")
         state.add_trace("Agent", STEP_NAMES.get(tool, "Retry a step"),
-                        observation[:400].replace("NON_COMPLIANT", "over the limit"),
-                        duration_ms=int((time.time() - started) * 1000), status=status)
+                        _readable(observation) if tool != "invalid_step"
+                        else "The agent's reply could not be used, so it tried again.",
+                        duration_ms=int((time.time() - started) * 1000),
+                        status=status if status == "success" else "warning")
         messages += [{"role": "assistant", "content": raw},
                      {"role": "user", "content": json.dumps({"tool_result": observation[:1500]})}]
 

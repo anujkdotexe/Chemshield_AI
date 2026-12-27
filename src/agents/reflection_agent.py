@@ -129,6 +129,9 @@ async def run_reflection_agent(state: AgentState) -> AgentState:
                     f"Check these CAS numbers in section 3: {', '.join(truly_hallucinated)}."
                 )
 
+    # Checks 3 to 9 look for English words, so their notes only count for English sheets.
+    language_free_notes = len(state.reflection_notes)
+
     # Check 3: Section 3 must NOT contain exposure limits (they belong in Section 8)
     sec3_upper = sec3_content.upper()
     if any(kw in sec3_upper for kw in ["PEL", "TWA", "STEL", "ACGIH TLV", "OSHA PEL"]):
@@ -200,6 +203,10 @@ async def run_reflection_agent(state: AgentState) -> AgentState:
         state.reflection_notes.append(
             "Section 11 does not mention the cancer risk of an ingredient."
         )
+
+    if state.language.lower() != "en":
+        del state.reflection_notes[language_free_notes:]
+        state.reflection_passed = not state.reflection_notes
 
     # Check 10: Chemical Cross-Section Consistency Audit (Section 3 Integrity Guard)
     # Ensures chemicals mentioned in Section 3 (Composition/Ingredients) are limited to

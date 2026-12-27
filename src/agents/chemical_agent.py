@@ -418,7 +418,7 @@ async def check_single_chemical(name: str, conc_str: str, region: str = "US") ->
 
     if is_pct and limits.get("pct") is not None and conc_val is not None:
         # Direct comparison: liquid % vs liquid % limit
-        regulatory_limit = f"{limits['pct']}% by volume (max)"
+        regulatory_limit = f"at most {limits['pct']:g}% by volume"
         is_compliant = conc_val <= limits["pct"]
         status = "COMPLIANT" if is_compliant else "NON_COMPLIANT"
 

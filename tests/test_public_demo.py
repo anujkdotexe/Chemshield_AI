@@ -14,7 +14,7 @@ from src.agents import reflection_agent, sds_author_agent
 from src.api import limits, server
 from src.core import copilot
 from src.core.logger import logger
-from src.core.models import ExtractedChemical
+from src.core.models import ExtractedChemical, SDSDocument, SDSSection
 from src.core.state import AgentState
 
 
@@ -56,6 +56,14 @@ class TestPublicDemo(unittest.TestCase):
         text = " ".join(s.content for s in state.sds_document.sections)
         for claim in ("CHEMTREC", "Proposition 65", "TSCA", "Category 1", "BENZENE", "NFPA"):
             self.assertNotIn(claim, text)
+
+    def test_proofread_does_not_fail_other_languages(self):
+        state = AgentState(user_input="x", language="es", chemicals=[ExtractedChemical(name="Ethanol", concentration="70%")])
+        sections = [SDSSection(section_number=i, title="Sección", content="Texto en español.") for i in range(1, 17)]
+        state.sds_document = SDSDocument(product_name="x", revision_date="x", sections=sections,
+                                         signal_word="DANGER", pictogram_codes=[])
+        asyncio.run(reflection_agent.run_reflection_agent(state))
+        self.assertTrue(state.reflection_passed, state.reflection_notes)
 
     def test_health(self):
         self.assertEqual(self.client.get("/healthz").status_code, 200)

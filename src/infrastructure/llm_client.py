@@ -152,7 +152,8 @@ async def _gemini_chat(messages: list[dict], json_mode: bool) -> str:
     # (gemini-3.6-flash and above) use a built-in deterministic configuration.
     # Passing temperature=0.0 is deprecated for thinking-enabled models per July 2026 API docs.
     config = types.GenerateContentConfig(
-        max_output_tokens=4096,
+        # A ceiling, not a target. A 16 section data sheet does not fit in 4096.
+        max_output_tokens=24576,
         response_mime_type="application/json" if json_mode else "text/plain",
         system_instruction=system_msg if system_msg else None,
     )
