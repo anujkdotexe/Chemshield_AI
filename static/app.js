@@ -575,7 +575,11 @@ document.addEventListener('DOMContentLoaded', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ user_input: text, intent: intent, region: region, language: language })
     })
-    .then(r => r.ok ? r.json() : Promise.reject(r.status))
+    .then(async r => {
+      if (r.ok) return r.json();
+      const body = await r.json().catch(() => ({}));
+      return Promise.reject(typeof body.detail === 'string' ? body.detail : r.status);
+    })
     .then(data => {
       setRunning(false);
       renderResults(data, text);
@@ -642,6 +646,22 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // ── Summary + Flags
     summaryText.textContent = report.summary;
+    // Agent findings (textContent only: this is model output)
+    [['Single changes that passed their own check', report.verified_alternatives],
+     ['Agent suggestions (not verified)', report.agent_recommendations],
+     ['Agent concerns', report.agent_concerns]].forEach(([title, items]) => {
+      if (!items || !items.length) return;
+      const heading = document.createElement('strong');
+      heading.style.cssText = 'display:block;margin-top:10px;';
+      heading.textContent = title;
+      const list = document.createElement('ul');
+      items.forEach(item => {
+        const li = document.createElement('li');
+        li.textContent = item;
+        list.appendChild(li);
+      });
+      summaryText.append(heading, list);
+    });
     flagsContainer.innerHTML = '';
 
     report.chemical_flags.forEach(c => {
@@ -853,7 +873,7 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       const payload = {
         message: msg,
-        history: chatHistory,
+        history: chatHistory.slice(-20),
         formulation_context: session.formulation  || null,
         audit_summary:       session.auditSummary || null,
       };
@@ -864,7 +884,10 @@ document.addEventListener('DOMContentLoaded', () => {
         body: JSON.stringify(payload),
       });
 
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(typeof body.detail === 'string' ? body.detail : `HTTP ${res.status}`);
+      }
       const data = await res.json();
 
       removeTypingIndicator(typingId);

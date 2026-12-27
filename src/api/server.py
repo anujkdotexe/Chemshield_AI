@@ -15,18 +15,21 @@ Architecture:
 """
 
 import asyncio
+import contextvars
 import json
 import logging
 import os
 import re
+import uuid
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from src.agents.supervisor import run_supervisor
+from src.api.limits import enforce_usage_limit
 from src.core.copilot import copilot_chat
 from src.core.logger import logger
 from src.core.models import Intent
@@ -38,7 +41,7 @@ app = FastAPI(
     version="2.0.0"
 )
 
-ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", "http://localhost:8000,http://127.0.0.1:8000,*").split(",")
+ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", "http://localhost:7860,http://127.0.0.1:7860").split(",")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in ALLOWED_ORIGINS],
@@ -69,25 +72,38 @@ async def favicon():
     return Response(status_code=204)
 
 MAX_INPUT_LENGTH = int(os.getenv("MAX_INPUT_LENGTH", "2000"))
+GENERIC_ERROR = "The request could not be completed. Please try again."
+
+# The logger is shared by all requests, so each log handler only accepts records
+# from its own request. Without this, visitors see each other's formulations.
+_request_id: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="")
+
+
+@app.get("/healthz", include_in_schema=False)
+async def healthz():
+    """Health check for the hosting platform."""
+    return {"status": "ok"}
 
 class AuditRequest(BaseModel):
     """Request payload schema for compliance auditing and SDS generation."""
     user_input: str = Field(description="Lab formulation note or chemical input text")
     intent: Intent = Field(default=Intent.AUDIT, description="Action intent: 'audit', 'sds', 'full', or 'audit_and_sds'")
-    region: str = Field(default="US", description="Regulatory jurisdiction region (e.g. US, EU, JP)")
-    language: str = Field(default="en", description="Output language (e.g. en, es, fr, de, ja)")
+    region: str = Field(default="US", max_length=32, description="Regulatory jurisdiction region (e.g. US, EU, JP)")
+    language: str = Field(default="en", max_length=32, description="Output language (e.g. en, es, fr, de, ja)")
 
 
 class ChatRequest(BaseModel):
     """Request payload schema for multi-turn Copilot conversations."""
-    message: str = Field(description="User prompt or safety inquiry")
-    history: list = Field(default_factory=list, description="Prior conversation message turns")
+    message: str = Field(max_length=2000, description="User prompt or safety inquiry")
+    history: list = Field(default_factory=list, max_length=20, description="Prior conversation message turns")
     formulation_context: str | None = Field(
         default=None,
+        max_length=4000,
         description="Last audited formulation text, injected into copilot system prompt for contextual awareness."
     )
     audit_summary: str | None = Field(
         default=None,
+        max_length=1000,
         description="Summary sentence from the last audit run, provided as context to the copilot."
     )
 
@@ -145,7 +161,7 @@ async def get_examples():
     return JSONResponse(content=_EXAMPLE_SCENARIOS)
 
 
-@app.post("/api/v1/audit")
+@app.post("/api/v1/audit", dependencies=[Depends(enforce_usage_limit)])
 async def audit_endpoint(req: AuditRequest):
     """
     Execute a synchronous compliance audit and risk assessment pipeline run.
@@ -167,6 +183,7 @@ async def audit_endpoint(req: AuditRequest):
     if len(req.user_input.strip()) > MAX_INPUT_LENGTH:
         raise HTTPException(status_code=400, detail=f"Input text exceeds maximum length of {MAX_INPUT_LENGTH} characters.")
 
+    _request_id.set(uuid.uuid4().hex)
     log_buffer: list[str] = []
     handler = _make_buffer_handler(log_buffer)
     logger.addHandler(handler)
@@ -177,12 +194,12 @@ async def audit_endpoint(req: AuditRequest):
         return JSONResponse(content=payload)
     except Exception as e:
         logger.error(f"audit_endpoint error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=GENERIC_ERROR)
     finally:
         logger.removeHandler(handler)
 
 
-@app.get("/api/v1/stream")
+@app.get("/api/v1/stream", dependencies=[Depends(enforce_usage_limit)])
 async def stream_audit_endpoint(input_text: str, intent: Intent = Intent.AUDIT, region: str = "US", language: str = "en"):
     """
     Stream live execution trace steps and diagnostic logs via Server-Sent Events (SSE).
@@ -216,6 +233,7 @@ async def stream_audit_endpoint(input_text: str, intent: Intent = Intent.AUDIT, 
     # 5. Emits structured execution traces ('step' events) and final results ('result' event).
     # 6. Cleans up handlers and terminates the stream cleanly.
     # =========================================================================
+    _request_id.set(uuid.uuid4().hex)
     log_queue: asyncio.Queue[str | None] = asyncio.Queue()
     loop = asyncio.get_running_loop()
     queue_handler = _make_queue_handler(log_queue, loop)
@@ -232,7 +250,8 @@ async def stream_audit_endpoint(input_text: str, intent: Intent = Intent.AUDIT, 
                 result = await run_supervisor(input_text.strip(), intent=intent, region=region, language=language)
                 result_holder["result"] = result
             except Exception as exc:
-                error_holder["error"] = str(exc)
+                logger.error(f"stream pipeline error: {exc}")
+                error_holder["error"] = GENERIC_ERROR
             finally:
                 logger.removeHandler(queue_handler)
                 await log_queue.put(None)  # sentinel
@@ -274,7 +293,7 @@ async def stream_audit_endpoint(input_text: str, intent: Intent = Intent.AUDIT, 
 _SANITISE_CONTEXT_PATTERN = re.compile(r"[<>{}\[\]]")
 
 
-@app.post("/api/v1/chat")
+@app.post("/api/v1/chat", dependencies=[Depends(enforce_usage_limit)])
 async def chat_endpoint(req: ChatRequest):
     """
     Handle multi-turn interactive Copilot chat conversations.
@@ -308,10 +327,10 @@ async def chat_endpoint(req: ChatRequest):
         return JSONResponse(content=res_dict)
     except Exception as e:
         logger.error(f"chat_endpoint error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=GENERIC_ERROR)
 
 
-@app.post("/api/v1/sds/pdf")
+@app.post("/api/v1/sds/pdf", dependencies=[Depends(enforce_usage_limit)])
 async def download_sds_pdf(req: AuditRequest):
     """
     Generate and stream a publication-grade 16-section GHS Safety Data Sheet PDF.
@@ -373,7 +392,7 @@ async def download_sds_pdf(req: AuditRequest):
         raise
     except Exception as e:
         logger.error(f"download_sds_pdf error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=GENERIC_ERROR)
 
 
 # ── Internal logging and SSE helpers ──────────────────────────────────────────
@@ -407,6 +426,8 @@ def _make_buffer_handler(target: list[str]) -> logging.Handler:
             target.append(self.format(record))
 
     h = _BufferHandler()
+    owner = _request_id.get()
+    h.addFilter(lambda record: _request_id.get() == owner)
     h.setFormatter(logging.Formatter("[%(asctime)s] %(levelname)s - %(message)s", "%H:%M:%S"))
     return h
 
@@ -431,5 +452,7 @@ def _make_queue_handler(queue: asyncio.Queue, loop: asyncio.AbstractEventLoop) -
                 logger.debug(f"QueueHandler dropped log: {e}")
 
     h = _QueueHandler()
+    owner = _request_id.get()
+    h.addFilter(lambda record: _request_id.get() == owner)
     h.setFormatter(logging.Formatter("[%(asctime)s] %(levelname)s - %(message)s", "%H:%M:%S"))
     return h
