@@ -1,10 +1,7 @@
 """
-ChemShield AI L3 - Context Engineering Engine.
+ChemShield AI: compact record of an audit for a calling agent.
 
-Implements context engineering patterns to preserve state stability over long tasks:
-- Context Compactor: Condenses raw retrieval chunks into structured, bounded dossiers.
-- Key Decision Ledger: Immutable audit trail of agent rulings and overrides.
-- Context Pruner: Removes redundant scratchpad text and enforces strict token ceilings.
+A list of the decisions taken, and a short size-limited summary.
 """
 
 import time
@@ -20,7 +17,7 @@ from src.core.models import (
 
 
 class DecisionLedger:
-    """Thread-safe, append-only key decision trace ledger."""
+    """Append-only list of the decisions taken during one request."""
 
     def __init__(self) -> None:
         self._entries: list[DecisionTraceEntry] = []
@@ -34,7 +31,7 @@ class DecisionLedger:
         outputs: dict[str, Any] | None = None,
         guardrail_override: bool = False,
     ) -> DecisionTraceEntry:
-        """Record an immutable decision entry."""
+        """Record one decision."""
         entry = DecisionTraceEntry(
             timestamp_ms=int(time.time() * 1000),
             agent=agent,
@@ -61,10 +58,7 @@ class DecisionLedger:
 
 
 class ContextCompactor:
-    """
-    Compacts expansive multi-turn agent deliberations into a structured,
-    information-dense dossier suitable for downstream authoring sub-agents.
-    """
+    """Condenses an audit into a short dossier."""
 
     @staticmethod
     def compact(
@@ -77,7 +71,7 @@ class ContextCompactor:
     ) -> CompressedDossier:
         """Produce a bounded CompressedDossier from active blackboard state."""
         summary_lines = [
-            f"Input Formulation: {user_input[:200].strip()}...",
+            f"Input Formulation: {user_input[:200].strip()}{'...' if len(user_input) > 200 else ''}",
             f"Audited Components: {len(chemicals)} chemicals, {len(hardware)} hardware items.",
             f"Computed Safety Status: {overall_status}.",
         ]
@@ -93,8 +87,7 @@ class ContextCompactor:
     @staticmethod
     def format_dossier_for_author(dossier: CompressedDossier, max_chars: int = 4000) -> str:
         """
-        Format the compressed dossier into a clean, hallucination-resistant
-        context string specifically pruned for the SDS Authoring Agent.
+        Format the dossier as short text for the calling agent.
         """
         sections = [
             "### COMPLIANCE AUDIT DOSSIER",

@@ -1,19 +1,20 @@
 """
-ChemShield AI L3 - Systematic Evaluation & Benchmark Runner.
+ChemShield AI: regression check over benchmark_dataset.jsonl.
 
-Executes automated regression testing over benchmark_dataset.jsonl,
-evaluates non-regression against critical toxic chemical thresholds,
-and classifies defects into retrieval, extraction, reasoning, or formatting categories.
+Fails when fewer than 90% of verdicts match, or any benzene or formaldehyde case
+is wrong.
 """
 
 import json
 import os
+import tempfile
 from typing import Any
 
 from pydantic import BaseModel, Field
 
 from src.agents.supervisor import run_supervisor
 from src.core.logger import logger
+from src.infrastructure import cache
 
 
 class BenchmarkResultItem(BaseModel):
@@ -154,6 +155,10 @@ if __name__ == "__main__":
     # Regression gate: needs a model API key. Exits non-zero when the gate fails.
     import asyncio
     import sys
+
+    # Saved answers would hide a regression, so start from an empty cache.
+    cache.DB_PATH = os.path.join(tempfile.mkdtemp(), "benchmark.db")
+    cache._init_db()
 
     summary = asyncio.run(BenchmarkRunner.run_benchmark())
     print(summary.model_dump_json(indent=2, exclude={"results"}))

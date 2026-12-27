@@ -1,9 +1,7 @@
 """
-ChemShield AI L3 - Standardized Agent-to-Agent (A2A) Protocol Layer.
+ChemShield AI: message formats for requests from other agents.
 
-Defines schemas, protocol interfaces, and lifecycle events for standardized
-Agent-to-Agent communication, allowing external agent systems or client orchestrators
-to discover capabilities, initialize audits, and receive structured progress events.
+This is a small interface of our own. It is not the official A2A protocol.
 """
 
 import time
@@ -13,16 +11,15 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from src.agents.agentic import TOOLS
+
 
 class A2AEventType(str, Enum):
     """Lifecycle event types emitted across agent-to-agent sessions."""
     SESSION_INITIALIZED = "session_initialized"
-    HANDOFF_TRIGGERED = "handoff_triggered"
     TOOL_CALL_EXECUTED = "tool_call_executed"
-    CONTEXT_COMPACTED = "context_compacted"
     VERDICT_REACHED = "verdict_reached"
     EVALUATION_COMPLETED = "evaluation_completed"
-    ERROR_RAISED = "error_raised"
 
 
 class A2AMessageEnvelope(BaseModel):
@@ -40,12 +37,9 @@ class A2AMessageEnvelope(BaseModel):
 class A2AAgentCard(BaseModel):
     """Agent discovery card advertising capabilities and endpoints."""
     agent_id: str = "chemshield-ai"
-    name: str = "ChemShield AI Compliance Agent"
-    version: str = "3.0.0"
-    description: str = (
-        "Autonomous chemical formulation compliance auditor and GHS 16-section "
-        "Safety Data Sheet (SDS) generation platform with A2A protocol support."
-    )
+    name: str = "ChemShield AI"
+    version: str = "2.0.0"
+    description: str = "Checks a chemical mix for safety problems and drafts a 16 section safety data sheet."
     supported_jurisdictions: list[str] = Field(default_factory=lambda: ["US", "EU", "JP", "CA", "GB"])
     supported_intents: list[str] = Field(default_factory=lambda: ["audit", "sds", "full", "audit_and_sds"])
     input_schema: dict[str, Any] = Field(
@@ -60,16 +54,7 @@ class A2AAgentCard(BaseModel):
             "required": ["text"],
         }
     )
-    tools: list[str] = Field(
-        default_factory=lambda: [
-            "query_master_db",
-            "chroma_rag_lookup",
-            "pubchem_api_lookup",
-            "mcp_hardware_verify",
-            "safety_data_sheet_author",
-            "tavily_web_search",
-        ]
-    )
+    tools: list[str] = Field(default_factory=lambda: list(TOOLS))
 
 
 class A2ARequest(BaseModel):

@@ -22,6 +22,7 @@ More detail: [how it works](docs/ARCHITECTURE.md).
 * Chat that knows the mix you just checked
 * A list of the steps each agent took
 * A small [API](https://chemshield.anujkdotexe.in/api)
+* A way for other agents to ask for a check, and a simple rule-based score for data sheets
 
 ## Built with
 
@@ -42,4 +43,10 @@ Then open http://127.0.0.1:7860. See [SETUP.md](SETUP.md) and [DEPLOY.md](DEPLOY
 
 ```bash
 python -m unittest discover tests
+```
+
+To check verdicts against `benchmark_dataset.jsonl` with the real models (needs API keys and spends quota):
+
+```bash
+python -m src.evals.runner
 ```

@@ -33,7 +33,7 @@ class A2AServer:
 
     async def handle_request(self, request: A2ARequest) -> A2AResponse:
         """Run an audit or SDS request and package it for another agent."""
-        logger.info(f"[A2A] Processing request for conversation {request.conversation_id}")
+        logger.info("[A2A] Processing a task")
         events: list[A2AMessageEnvelope] = []
 
         def emit(event_type: A2AEventType, sender: str, recipient: str, payload: dict) -> None:
@@ -44,7 +44,7 @@ class A2AServer:
 
         emit(A2AEventType.SESSION_INITIALIZED, "supervisor", "system", {"intent": request.intent})
         result: AgentRunResult = await run_supervisor(
-            request.user_input, intent=Intent(request.intent),
+            request.user_input.strip(), intent=Intent(request.intent),
             region=request.region, language=request.language,
         )
         report = result.compliance_report
@@ -76,6 +76,8 @@ class A2AServer:
         }
         if result.sds_document:
             artifacts["sds_document"] = result.sds_document.model_dump()
+        # The score counts English words, so it is only given for English sheets.
+        if result.sds_document and request.language == "en":
             score = SDSJudgeEvaluator.run_full_rubric(
                 sds_to_rubric_dict(result.sds_document),
                 artifacts["chemicals_evaluated"], request.region,

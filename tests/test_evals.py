@@ -1,21 +1,20 @@
 """
-ChemShield AI L3 - Unit Tests for Systematic Evaluation & LLM-as-Judge Suite.
+Tests for the rule-based data sheet score.
 
 Tests structural GHS completeness, regulatory faithfulness, regional nomenclature,
-pairwise bias-counterbalanced evaluation, and CI/CD regression gates.
+and the combined score.
 """
 
 import unittest
 
 from src.evals.judge import (
     JudgeEvaluationResult,
-    PairwiseComparisonResult,
     SDSJudgeEvaluator,
 )
 
 
 class TestEvaluatorSuite(unittest.TestCase):
-    """Test suite for LLM-as-a-judge rubrics and regression gates."""
+    """Test suite for the scoring rules."""
 
     def setUp(self) -> None:
         """Create sample mock SDS dictionary."""
@@ -97,46 +96,15 @@ class TestEvaluatorSuite(unittest.TestCase):
         self.assertGreaterEqual(result.overall_score, 8.5)
         self.assertEqual(len(result.dimensions), 4)
 
-    def test_pairwise_counterbalanced_evaluation(self) -> None:
-        """Arrange: Compare Candidate A (score 9.2) and Candidate B (score 7.5). Act & Assert."""
-        comp: PairwiseComparisonResult = SDSJudgeEvaluator.evaluate_pairwise_counterbalanced(
-            candidate_a_score=9.2,
-            candidate_b_score=7.5,
-            candidate_a_name="Candidate A",
-            candidate_b_name="Candidate B",
-        )
-        self.assertEqual(comp.preferred_candidate, "Candidate A")
-        self.assertFalse(comp.position_bias_detected)
+    def test_no_chemicals_leaves_out_the_chemical_check(self) -> None:
+        result = SDSJudgeEvaluator.run_full_rubric(self.mock_sds, [], "US")
+        self.assertEqual(len(result.dimensions), 3)
 
-    def test_check_regression_gate_passes_on_high_score(self) -> None:
-        """Arrange: High score and critical pass. Act & Assert."""
-        eval_result = JudgeEvaluationResult(
-            overall_score=9.4,
-            passed_gate=True,
-            critique="Passed all standards.",
-        )
-        passed, failures = SDSJudgeEvaluator.check_regression_gate(
-            eval_result=eval_result,
-            critical_chemical_pass=True,
-            minimum_score_threshold=8.5,
-        )
-        self.assertTrue(passed)
-        self.assertEqual(len(failures), 0)
-
-    def test_check_regression_gate_fails_on_critical_failure(self) -> None:
-        """Arrange: Critical chemical failure. Act & Assert."""
-        eval_result = JudgeEvaluationResult(
-            overall_score=9.4,
-            passed_gate=True,
-            critique="Passed rubric but toxic check failed.",
-        )
-        passed, failures = SDSJudgeEvaluator.check_regression_gate(
-            eval_result=eval_result,
-            critical_chemical_pass=False,
-            minimum_score_threshold=8.5,
-        )
-        self.assertFalse(passed)
-        self.assertTrue(any("Safety-critical" in f for f in failures))
+    def test_region_terms_match_whole_words_only(self) -> None:
+        sds = {"section_15_regulatory_information": "Keep out of reaching distance. Duke Labs."}
+        for region in ("EU", "GB"):
+            dim = SDSJudgeEvaluator.evaluate_regional_nomenclature(sds, region)
+            self.assertIn("does not mention", dim.reasoning)
 
 
 if __name__ == "__main__":

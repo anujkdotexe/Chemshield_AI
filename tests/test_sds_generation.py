@@ -56,7 +56,12 @@ class TestSDSGeneration(unittest.IsolatedAsyncioTestCase):
             {"IdentifierList": {"CID": [241]}},
             {"InformationList": {"Information": [{"RegistryID": ["71-43-2"]}]}},
             {"PropertyTable": {"Properties": [{"MolecularWeight": 78.11, "BoilingPoint": 80.1}]}},
-            {"Record": {"Section": [{"TOCHeading": "GHS Classification", "Section": [{"TOCHeading": "Signal", "Information": [{"Value": {"StringWithMarkup": [{"String": "DANGER"}]}}]}, {"TOCHeading": "Pictogram", "Information": [{"Value": {"StringWithMarkup": [{"String": "GHS02"}]}}]}]}]}}
+            {"Record": {"Section": [{"TOCHeading": "GHS Classification", "Information": [
+                {"ReferenceNumber": 1, "Name": "Pictogram(s)", "Value": {"StringWithMarkup": [
+                    {"String": " ", "Markup": [{"URL": "https://pubchem.ncbi.nlm.nih.gov/images/ghs/GHS02.svg"}]}]}},
+                {"ReferenceNumber": 1, "Name": "Signal", "Value": {"StringWithMarkup": [{"String": "Danger"}]}},
+                {"ReferenceNumber": 1, "Name": "GHS Hazard Statements", "Value": {"StringWithMarkup": [
+                    {"String": "H225: Highly Flammable liquid and vapor"}]}}]}]}}
         ]
         data = await get_pubchem_data("benzene_test_offline")
         self.assertIsNotNone(data.cid)

@@ -1,5 +1,5 @@
 """
-ChemShield AI L3 - Unit Tests for Context Engineering Engine.
+Tests for the decision ledger and dossier.
 
 Tests DecisionLedger, state compression, bounding constraints, and context pruning.
 """

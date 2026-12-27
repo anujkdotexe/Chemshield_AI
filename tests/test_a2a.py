@@ -53,6 +53,26 @@ class TestA2A(unittest.TestCase):
         for payload in ({"user_input": "x" * 2001}, {"user_input": "a", "intent": "nope"}):
             self.assertEqual(self.client.post("/api/v1/a2a/tasks", json=payload).status_code, 422)
 
+    def test_new_posts_share_the_usage_limit(self):
+        sheet = _result().sds_document.model_dump()
+        codes = [self.client.post("/api/v1/eval/judge", json=sheet).status_code for _ in range(limits.PER_MINUTE)]
+        self.assertEqual(set(codes), {200})
+        self.assertEqual(self.client.post("/api/v1/eval/judge", json=sheet).status_code, 429)
+        self.assertEqual(self.client.post("/api/v1/a2a/tasks", json={"user_input": "a"}).status_code, 429)
+
+    def test_blank_and_oversized_input_is_refused(self):
+        self.assertEqual(self.client.post("/api/v1/a2a/tasks", json={"user_input": "   "}).status_code, 400)
+        sheet = _result().sds_document.model_dump()
+        sheet["sections"][0]["content"] = "x" * 100_001
+        self.assertEqual(self.client.post("/api/v1/eval/judge", json=sheet).status_code, 400)
+        self.assertEqual(self.client.post("/api/v1/eval/judge?region=ZZ", json=sheet).status_code, 422)
+
+    def test_task_errors_do_not_leak(self):
+        with patch("src.a2a.server.run_supervisor", AsyncMock(side_effect=RuntimeError("secret detail"))):
+            res = self.client.post("/api/v1/a2a/tasks", json={"user_input": "water"})
+        self.assertEqual(res.status_code, 500)
+        self.assertNotIn("secret", res.text)
+
     def test_score_endpoint(self):
         res = self.client.post("/api/v1/eval/judge", json=_result().sds_document.model_dump())
         self.assertEqual(res.status_code, 200)
