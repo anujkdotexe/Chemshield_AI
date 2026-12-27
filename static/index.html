@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet"
     href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500&display=swap" />
-  <link rel="stylesheet" href="/static/styles.css?v=3.0.0" />
+  <link rel="stylesheet" href="/static/styles.css?v=3.2.0" />
   <style>
     .home { max-width: 1040px; margin: 0 auto; padding: 32px 20px 56px; }
     .home h2 { font-family: var(--font-head); font-size: 22px; margin: 40px 0 16px; }
@@ -21,8 +21,8 @@
     .home .hero { border-radius: var(--radius-lg); padding: 64px 48px; }
     .home .audit-card { color: var(--on-surface); }
     @media (max-width: 800px) { .home .hero { grid-template-columns: 1fr; padding: 36px 22px; } .home .hero h1 { font-size: 36px; } }
-    .home-foot { margin-top: 40px; font-size: 13px; color: var(--on-surface-var); }
-    .home-foot a { color: inherit; }
+    .home .hero-desc { color: #d4d4d8; }
+    .home h2 { background: var(--surface); width: fit-content; padding: 2px 8px; border-radius: 6px; color: var(--on-surface); }
   </style></head>
 
 <body>
@@ -77,7 +77,6 @@
 
     <h2>Good to know</h2>
     <p>This is a portfolio project. Its reports and data sheets are drafts that a qualified safety professional must review. An audit takes about 45 seconds and usage is limited.</p>
-      <p class="home-foot">Built by Anuj Kondawar. <a href="https://github.com/anujkdotexe/Chemshield_AI">Source code</a> · <a href="https://www.anujkdotexe.in">Portfolio</a></p>
     </div>
 
     <div class="app-layout hidden">
@@ -491,13 +490,12 @@
   <footer role="contentinfo">
     <span class="footer-brand">ChemShield AI</span>
     <div class="footer-links">
-      <a href="#" aria-label="Privacy Policy">Privacy Policy</a>
-      <a href="#" aria-label="Terms of Service">Terms of Service</a>
-      <a href="#" aria-label="Security Compliance">Security Compliance</a>
+      <a href="https://github.com/anujkdotexe/Chemshield_AI" target="_blank" rel="noopener">Source code</a>
+      <a href="https://www.anujkdotexe.in" target="_blank" rel="noopener">Portfolio</a>
       <a href="/docs" aria-label="API Documentation" target="_blank" rel="noopener">API Docs</a>
     </div>
-    <span class="footer-copy" id="footer-copy-text">&#169; 2026 ChemShield AI. Powered by Gemini / OpenRouter.
-      <span class="footer-disclaimer">For research and demonstration purposes only. Not a substitute for professional CSP review.</span>
+    <span class="footer-copy" id="footer-copy-text">&#169; 2026 ChemShield AI. Built by Anuj Kondawar. Powered by Gemini / OpenRouter.
+      <span class="footer-disclaimer">A portfolio project. Have a qualified safety professional review any result.</span>
     </span>
   </footer>
 
@@ -555,7 +553,7 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=3.0.0"></script>
+  <script src="/static/app.js?v=3.1.0"></script>
 </body>
 
 </html>

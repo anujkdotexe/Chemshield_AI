@@ -322,6 +322,11 @@ document.addEventListener('DOMContentLoaded', () => {
     SECTIONS.forEach(sec => sec.classList.toggle('hidden', sec.id !== `section-${id}`));
     showHome(false);
     window.scrollTo({ top: scrollPos, behavior: 'instant' });
+    // On phones the form fills the screen, so bring the chosen tab into view.
+    if (window.matchMedia('(max-width: 900px)').matches) {
+      if (id === 'audit') window.scrollTo({ top: 0, behavior: 'instant' });
+      else document.getElementById(`section-${id}`)?.scrollIntoView({ behavior: 'instant' });
+    }
   }
 
   NAV_LINKS.forEach(btn => btn.addEventListener('click', (e) => {
