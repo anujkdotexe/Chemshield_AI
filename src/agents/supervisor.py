@@ -3,6 +3,7 @@ import re
 import time
 
 import src.infrastructure.llm_client as _llm_client
+from src.agents.agentic import run_agent_loop
 from src.agents.chemical_agent import run_chemical_agent
 from src.agents.hardware_agent import run_hardware_agent
 from src.agents.intelligence_agent import run_intelligence_agent
@@ -293,149 +294,29 @@ async def run_supervisor(
     )
 
     # =========================================================================
-    # WORKFLOW STAGE 2: MODEL-MEDIATED ReAct ACTION LOOP (DYNAMIC DISPATCH)
-    # The supervisor model dynamically decides which specialist action to invoke:
-    #   - 'check_chemical_compliance': 5-layer retrieval (Master DB -> RAG -> Cache -> LLM -> Tavily)
-    #   - 'check_hardware_compatibility': FastMCP stdio transport tool discovery & execution
-    #   - 'fetch_pubchem_intelligence': REST API CIDs, hazard statements, & signal words
-    #   - 'flag_sds_required': Marks pipeline intent for full SDS generation
-    #   - 'finish_audit': Completes the assessment phase
-    # Includes safety guardrail fallbacks in case the LLM finishes early.
+    # WORKFLOW STAGE 2: AGENT INVESTIGATION (plan, act, observe)
+    # The model chooses tools and arguments and follows up on what it finds.
+    # Any listed item it did not audit is audited afterwards, so the verdict
+    # never depends on the model choosing to check something.
     # =========================================================================
-    completed_actions = set()
-    observations: list[str] = []
-    max_steps = 4
-    step_count = 0
+    findings = await run_agent_loop(state)
+    if findings["wants_sds"]:
+        intent = state.intent = "full"
 
-    while step_count < max_steps:
-        step_count += 1
-        available_actions = []
-        if "chemical" not in completed_actions and state.chemicals:
-            available_actions.append("check_chemical_compliance")
-        if "hardware" not in completed_actions and state.hardware:
-            available_actions.append("check_hardware_compatibility")
-        if "pubchem" not in completed_actions and state.chemicals:
-            available_actions.append("fetch_pubchem_intelligence")
-        if "sds" not in completed_actions:
-            available_actions.append("flag_sds_required")
-        
-        available_actions.append("finish_audit")
-
-        if len(available_actions) == 1 and "finish_audit" in available_actions:
-            logger.info("[Supervisor] All applicable tool checks completed. Finishing audit phase.")
-            break
-
-        # Model Policy Decision
-        policy_prompt = (
-            f"You are the Supervisor AI Policy model. Formulations Input: '{user_input}'.\n"
-            f"Extracted Chemicals: {[c.name for c in state.chemicals]}.\n"
-            f"Extracted Hardware: {[h.name for h in state.hardware]}.\n"
-            f"Completed Actions: {list(completed_actions)}.\n"
-            f"Current Observations: {observations if observations else 'None'}.\n"
-            f"Available Actions: {available_actions}.\n\n"
-            "Choose the next required action to take. CRITICAL RULE: DO NOT choose 'flag_sds_required' UNLESS the user explicitly asks for an SDS or Safety Data Sheet in the input. If they do not explicitly ask for it, NEVER choose it. Return ONLY valid JSON in format: {\"action\": \"action_name\", \"reasoning\": \"explanation\"}"
-        )
-        try:
-            decision_raw = await llm_chat(
-                messages=[
-                    {"role": "system", "content": "You are a multi-agent policy router. Return JSON only."},
-                    {"role": "user", "content": policy_prompt}
-                ],
-                json_mode=True
-            )
-            decision = json.loads(decision_raw)
-            next_action = decision.get("action", "finish_audit")
-            if next_action not in available_actions:
-                logger.warning(f"[Supervisor] Invalid action '{next_action}' requested by model. Falling back to '{available_actions[0]}'.")
-                next_action = available_actions[0]
-        except Exception:
-            next_action = available_actions[0] if available_actions else "finish_audit"
-
-        logger.info(f"[Supervisor Loop Step {step_count}] Model selected action: '{next_action}'")
-
-        if next_action == "finish_audit":
-            break
-        elif next_action == "flag_sds_required":
-            completed_actions.add("sds")
-            intent = "full"
-            observations.append("User requested SDS generation; flagged intent='full'.")
-            state.add_trace(
-                agent="Supervisor",
-                action="Model Policy Decision: flag_sds_required",
-                observation="Model selected SDS generation based on user intent.",
-                status="success",
-                action_source="model_policy"
-            )
-        elif next_action == "check_chemical_compliance":
-            state.add_trace(
-                agent="Supervisor",
-                action="Model Policy Decision: check_chemical_compliance",
-                observation=f"Model selected chemical compliance check at step {step_count}.",
-                status="success",
-                action_source="model_policy"
-            )
-            await run_chemical_agent(state)
-            completed_actions.add("chemical")
-            chem_obs = [f"{f.chemical_name}: status={f.status}, limit={f.regulatory_limit}" for f in state.chemical_flags]
-            observations.append(f"Chemical Compliance Audit: {chem_obs}")
-        elif next_action == "check_hardware_compatibility":
-            state.add_trace(
-                agent="Supervisor",
-                action="Model Policy Decision: check_hardware_compatibility",
-                observation=f"Model selected hardware compatibility check at step {step_count}.",
-                status="success",
-                action_source="model_policy"
-            )
-            await run_hardware_agent(state)
-            completed_actions.add("hardware")
-            hw_obs = [f"{f.equipment_name}: status={f.status}, max_temp={f.max_safe_temperature_celsius}C" for f in state.hardware_flags]
-            observations.append(f"Hardware Compatibility Audit: {hw_obs}")
-        elif next_action == "fetch_pubchem_intelligence":
-            state.add_trace(
-                agent="Supervisor",
-                action="Model Policy Decision: fetch_pubchem_intelligence",
-                observation=f"Model selected PubChem intelligence fetch at step {step_count}.",
-                status="success",
-                action_source="model_policy"
-            )
-            await run_intelligence_agent(state)
-            completed_actions.add("pubchem")
-            pub_obs = [f"{c}: CID={data.get('cid')}" for c, data in state.pubchem_data.items() if isinstance(data, dict)]
-            observations.append(f"PubChem Intelligence Query: {pub_obs}")
-        else:
-            break
-
-    # Safety Guardrail: Execute any unperformed essential agent steps if model skipped them prior to finish
-    if "chemical" not in completed_actions and state.chemicals:
-        logger.info("[Supervisor Guardrail] Model skipped chemical compliance check; executing guardrail check.")
+    audited = {f.chemical_name.lower() for f in state.chemical_flags}
+    if state.chemicals and any(c.name.lower() not in audited for c in state.chemicals):
         await run_chemical_agent(state)
-        state.add_trace(
-            agent="Supervisor",
-            action="Safety Guardrail Override (Chemical Check)",
-            observation="Executed chemical compliance check required by safety policy after model finished early.",
-            status="warning",
-            action_source="guardrail_override"
-        )
-    if "hardware" not in completed_actions and state.hardware:
-        logger.info("[Supervisor Guardrail] Model skipped hardware compliance check; executing guardrail check.")
+        state.add_trace(agent="Supervisor", action="Safety Guardrail (Chemical Check)",
+                        observation="Ran the checks the agent had not completed.",
+                        status="warning", action_source="guardrail_override")
+    checked = {f.equipment_name.lower() for f in state.hardware_flags}
+    if state.hardware and any(h.name.lower() not in checked for h in state.hardware):
         await run_hardware_agent(state)
-        state.add_trace(
-            agent="Supervisor",
-            action="Safety Guardrail Override (Hardware Check)",
-            observation="Executed hardware compatibility check required by safety policy after model finished early.",
-            status="warning",
-            action_source="guardrail_override"
-        )
-    if "pubchem" not in completed_actions and state.chemicals:
-        logger.info("[Supervisor Guardrail] Model skipped PubChem query; executing guardrail query.")
+        state.add_trace(agent="Supervisor", action="Safety Guardrail (Hardware Check)",
+                        observation="Ran the checks the agent had not completed.",
+                        status="warning", action_source="guardrail_override")
+    if any(c.name.lower().strip() not in state.pubchem_data for c in state.chemicals):
         await run_intelligence_agent(state)
-        state.add_trace(
-            agent="Supervisor",
-            action="Safety Guardrail Override (PubChem Fetch)",
-            observation="Fetched PubChem intelligence data required for complete audit after model finished early.",
-            status="warning",
-            action_source="guardrail_override"
-        )
 
     # =========================================================================
     # WORKFLOW STAGE 3: SAFETY VERDICT SYNTHESIS (FAIL-CLOSED LOGIC)
@@ -473,6 +354,10 @@ async def run_supervisor(
     else:
         state.overall_status = "APPROVED"
 
+    # The agent may tighten a verdict, never loosen it.
+    if findings["needs_review"] and state.overall_status == "APPROVED":
+        state.overall_status = "REVIEW_REQUIRED"
+
     logger.info(f"[Supervisor] Safety Verdict calculated: '{state.overall_status}' ({len(state.chemical_flags)} chemical flags, {len(state.hardware_flags)} hardware flags)")
 
     violation_notes = (
@@ -482,7 +367,8 @@ async def run_supervisor(
         [f"{f.chemical_name}: Missing or Unknown chemical data — manual expert review required" for f in state.chemical_flags if getattr(f, "status", "") in ("UNKNOWN", "REVIEW_REQUIRED")] +
         [f"{f.equipment_name}: {f.target_temperature_celsius}C exceeds max {f.max_safe_temperature_celsius}C" for f in state.hardware_flags if not f.is_safe and f.target_temperature_celsius is not None] +
         [f"{f.equipment_name}: Target temperature is missing, but other checks proceeded." for f in state.hardware_flags if not f.is_safe and f.target_temperature_celsius is None] +
-        boiling_hazards
+        boiling_hazards +
+        findings["concerns"]
     )
     
     if missing_hardware:
@@ -584,6 +470,9 @@ async def run_supervisor(
         correction_notes=corr_notes,
         boundary_warnings=boundary_warnings,
         cache_status="Multi-Agent Pipeline Run",
+        agent_recommendations=findings["recommendations"],
+        agent_concerns=findings["concerns"],
+        verified_alternatives=findings["verified_alternatives"],
         llm_provider_used=str(_llm_client.LAST_PROVIDER_USED)
     )
 

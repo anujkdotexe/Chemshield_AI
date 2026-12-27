@@ -136,6 +136,9 @@ class ComplianceReport(BaseModel):
         default="Cold Start",
         description="Indicates whether the report was retrieved from cache or required a full pipeline run."
     )
+    agent_recommendations: list[str] = Field(default_factory=list, description="Advice from the agent; not verified.")
+    agent_concerns: list[str] = Field(default_factory=list, description="Hazards the agent raised.")
+    verified_alternatives: list[str] = Field(default_factory=list, description="Changes the agent tested that passed.")
     llm_provider_used: str = Field(
         default="Google Gemini",
         description="The actual LLM provider used to generate the report."
