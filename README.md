@@ -1,6 +1,6 @@
 # ChemShield AI - Chemical Safety & GHS SDS Platform
 
-**Live demo:** https://chemshield-ai.vercel.app (rate limited; an audit takes about 45 seconds)
+**Live demo:** https://chemshield.anujkdotexe.in (usage is limited, and an audit takes about 45 seconds)
 
 ChemShield AI is an enterprise multi-agent safety intelligence platform designed to assist with OSHA HazCom 2012 compliance review, PubChem regulatory retrieval, hardware thermal compatibility checks, and AI-draft 16-section GHS Safety Data Sheet (SDS) authoring for chemical formulations.
 
