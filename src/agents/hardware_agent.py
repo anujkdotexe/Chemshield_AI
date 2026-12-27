@@ -270,12 +270,12 @@ async def run_hardware_agent(state: AgentState) -> AgentState:
 
     state.hardware_flags = flags
     unsafe = [f.equipment_name for f in flags if f.status in ("UNSAFE", "REVIEW_REQUIRED")]
-    obs = f"Evaluated {len(flags)} hardware items via FastMCP stdio tool discovery. Unsafe/Review: {unsafe if unsafe else 'None'}"
+    obs = f"Checked the equipment. Needs attention: {', '.join(unsafe) or 'none'}"
 
     trace_status = "error" if any_transport_fail else "success"
     state.add_trace(
         agent="HardwareComplianceAgent",
-        action=f"FastMCP Hardware Check ({len(flags)} items)",
+        action="Check equipment",
         observation=obs,
         duration_ms=int((time.time() - start_time) * 1000),
         status=trace_status

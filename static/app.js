@@ -658,16 +658,14 @@ document.addEventListener('DOMContentLoaded', () => {
     verdictBanner.className = `verdict-banner ${status} fade-in`;
     verdictBanner.innerHTML = `
       <span>${esc(labels[status] || status)}</span>
-      <span class="status-chip chip-${status}">${esc(status.replace(/_/g, ' '))}</span>
     `;
     verdictBanner.classList.remove('hidden');
 
     // ── Summary + Flags
     summaryText.textContent = report.summary;
     // Agent findings (textContent only: this is model output)
-    [['Single changes that passed their own check', report.verified_alternatives],
-     ['Agent suggestions (not verified)', report.agent_recommendations],
-     ['Agent concerns', report.agent_concerns]].forEach(([title, items]) => {
+    [['Changes that would pass', report.verified_alternatives],
+     ['Suggestions', report.agent_recommendations]].forEach(([title, items]) => {
       if (!items || !items.length) return;
       const heading = document.createElement('strong');
       heading.style.cssText = 'display:block;margin-top:10px;';
