@@ -17,6 +17,7 @@ import time
 from src.agents.chemical_agent import check_single_chemical
 from src.agents.hardware_agent import run_hardware_agent
 from src.agents.intelligence_agent import run_intelligence_agent
+from src.core.constants import BOILING_POINTS_CELSIUS
 from src.core.logger import logger
 from src.core.models import ExtractedChemical, ExtractedHardware
 from src.core.state import AgentState
@@ -91,6 +92,12 @@ class _Investigation:
     async def what_if_equipment(self, name: str, temperature_c: float) -> str:
         probe = await self._equipment(ExtractedHardware(name=str(name), target_temperature_celsius=float(temperature_c)))
         flag = probe.hardware_flags[0]
+        # A container rated for the heat is no fix if its contents would boil.
+        boils = [c.name for c in self.state.chemicals
+                 if BOILING_POINTS_CELSIUS.get(c.name.lower(), float("inf")) <= float(temperature_c)]
+        if boils:
+            return (f"What-if only: {flag.equipment_name} at {temperature_c}C: container {flag.status}, "
+                    f"but {', '.join(boils)} would boil. Try a lower temperature.")
         if flag.status == "SAFE":
             self.verified.append(f"{flag.equipment_name} is rated for {temperature_c}C "
                                  f"(maximum {flag.max_safe_temperature_celsius}C)")
@@ -134,13 +141,16 @@ async def run_agent_loop(state: AgentState) -> dict:
 
     for step in range(1, MAX_STEPS + 1):
         started = time.time()
+        if step == MAX_STEPS:
+            messages.append({"role": "user", "content": "This is your last step. Reply with the finish tool now."})
         try:
             raw = await llm_chat(messages=messages, json_mode=True)
         except Exception as e:
             logger.warning(f"[Agent] Model unavailable at step {step}: {e}")
             break
         try:
-            decision = json.loads(raw)
+            # strict=False: models often put raw line breaks inside strings.
+            decision = json.loads(raw, strict=False)
             tool, args = decision["tool"], decision.get("args") or {}
             thought = str(decision.get("thought", ""))[:300]
             if tool == "finish":

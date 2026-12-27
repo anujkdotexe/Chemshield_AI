@@ -41,11 +41,14 @@ class TestAgentLoop(unittest.TestCase):
         state, outcome, seen = self.run_loop(
             ("audit_equipment", {"name": "soda-lime glass beaker"}),
             ("what_if_equipment", {"name": "borosilicate glass beaker", "temperature_c": 120}),
+            ("what_if_equipment", {"name": "borosilicate glass beaker", "temperature_c": 60}),
             ("finish", {"recommendations": ["Use borosilicate glass"], "concerns": [], "needs_review": False}),
         )
         self.assertIn("UNSAFE", seen[1][-1]["content"])
         self.assertEqual([f.status for f in state.hardware_flags], ["UNSAFE"])
+        self.assertIn("would boil", seen[2][-1]["content"])
         self.assertEqual(len(outcome["verified_alternatives"]), 1)
+        self.assertIn("60", outcome["verified_alternatives"][0])
         self.assertEqual(outcome["recommendations"], ["Use borosilicate glass"])
 
     def test_what_if_and_made_up_inputs_cannot_change_audits(self):
@@ -61,6 +64,12 @@ class TestAgentLoop(unittest.TestCase):
         state, outcome, seen = self.run_loop("not json", ("delete_everything", {}), ("finish", {"needs_review": True}))
         self.assertIn("failed", seen[1][-1]["content"])
         self.assertTrue(outcome["needs_review"])
+
+    def test_line_breaks_inside_reply_and_last_step_notice(self):
+        with patch.object(agentic, "MAX_STEPS", 1):
+            _, outcome, seen = self.run_loop('{"tool": "finish", "args": {"recommendations": ["two\nlines"]}}')
+        self.assertEqual(outcome["recommendations"], ["two\nlines"])
+        self.assertIn("last step", seen[0][-1]["content"])
 
     def test_step_limit(self):
         with patch.object(agentic, "MAX_STEPS", 2):
