@@ -109,14 +109,6 @@ class ChatRequest(BaseModel):
 
 
 @app.get("/", response_class=HTMLResponse)
-async def serve_home():
-    """Public homepage that explains the project."""
-    def _read() -> str:
-        with open(os.path.join("static", "home.html"), encoding="utf-8") as f:
-            return f.read()
-    return HTMLResponse(content=await asyncio.to_thread(_read))
-
-
 @app.get("/app", response_class=HTMLResponse)
 async def serve_index():
     """

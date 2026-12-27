@@ -293,6 +293,25 @@ document.addEventListener('DOMContentLoaded', () => {
   const NAV_LINKS = document.querySelectorAll('.nav-link[data-section]');
   const SECTIONS  = document.querySelectorAll('main section[id^="section-"]');
 
+  function showHome(show) {
+    document.getElementById('home-view')?.classList.toggle('hidden', !show);
+    document.querySelector('.app-layout')?.classList.toggle('hidden', show);
+  }
+
+  document.getElementById('nav-home')?.addEventListener('click', e => {
+    e.preventDefault();
+    NAV_LINKS.forEach(btn => {
+      btn.classList.remove('active');
+      btn.setAttribute('aria-selected', false);
+    });
+    showHome(true);
+    window.scrollTo(0, 0);
+  });
+
+  globalRunBtn?.addEventListener('click', () => {
+    if (!document.getElementById('home-view')?.classList.contains('hidden')) activateSection('audit');
+  });
+
   function activateSection(id) {
     const scrollPos = window.scrollY;
     NAV_LINKS.forEach(btn => {
@@ -301,6 +320,7 @@ document.addEventListener('DOMContentLoaded', () => {
       btn.setAttribute('aria-selected', active);
     });
     SECTIONS.forEach(sec => sec.classList.toggle('hidden', sec.id !== `section-${id}`));
+    showHome(false);
     window.scrollTo({ top: scrollPos, behavior: 'instant' });
   }
 
@@ -737,26 +757,6 @@ document.addEventListener('DOMContentLoaded', () => {
     sdsMvReflect.textContent  = result.reflection_passed ? 'Pass' : 'Warning';
     sdsMvIters.textContent    = `${result.reflection_iterations}x`;
 
-    // Update Audit Evaluation Bar
-    const evalAuditLatency = document.getElementById('eval-audit-latency');
-    const evalAuditRag     = document.getElementById('eval-audit-rag');
-    const evalAuditTools   = document.getElementById('eval-audit-tools');
-    const evalAuditScore   = document.getElementById('eval-audit-score');
-    if (evalAuditLatency) evalAuditLatency.textContent = `${m.total_latency.toFixed(2)}s`;
-    if (evalAuditRag)     evalAuditRag.textContent     = `${(m.rag_context_relevancy * 100).toFixed(0)}%`;
-    if (evalAuditTools)   evalAuditTools.textContent   = `${(m.agent_tool_call_success_rate * 100).toFixed(0)}%`;
-    if (evalAuditScore)   evalAuditScore.textContent   = `${(m.llm_instruction_following * 100).toFixed(0)}%`;
-
-    // Update SDS Evaluation Bar
-    const evalSdsSections  = document.getElementById('eval-sds-sections');
-    const evalSdsReflect   = document.getElementById('eval-sds-reflect');
-    const evalSdsPrecision = document.getElementById('eval-sds-precision');
-    const evalSdsLatency   = document.getElementById('eval-sds-latency');
-    if (evalSdsSections)  evalSdsSections.textContent  = `${sdsSections} / 16`;
-    if (evalSdsReflect)   evalSdsReflect.textContent   = result.reflection_passed ? 'PASSED' : 'WARNING';
-    if (evalSdsPrecision) evalSdsPrecision.textContent = '100%';
-    if (evalSdsLatency)   evalSdsLatency.textContent   = `${m.total_latency.toFixed(2)}s`;
-
     // ── Trace
     const trace = result.trace || [];
     traceList.innerHTML = '';
@@ -915,18 +915,6 @@ document.addEventListener('DOMContentLoaded', () => {
     meta.textContent = sender === 'user' ? 'You' : 'ChemShield AI';
     wrapper.appendChild(bubble);
 
-    if (sender === 'bot' && metricsData) {
-      const evalBar = document.createElement('div');
-      evalBar.className = 'chat-metrics-bar';
-      evalBar.innerHTML = `
-        <span class="chat-metric-title">Evaluation Metrics</span>
-        <span class="chat-metric-pill">Latency: ${metricsData.latency_seconds || 0.8}s</span>
-        <span class="chat-metric-pill">Grounding: ${((metricsData.grounding_precision || 1.0) * 100).toFixed(0)}%</span>
-        <span class="chat-metric-pill">Instruction: ${((metricsData.instruction_score || 1.0) * 100).toFixed(0)}%</span>
-        ${metricsData.cache_hit ? '<span class="chat-metric-pill cache-hit">Cache HIT</span>' : ''}
-      `;
-      wrapper.appendChild(evalBar);
-    }
 
     wrapper.appendChild(meta);
     chatBox.appendChild(wrapper);

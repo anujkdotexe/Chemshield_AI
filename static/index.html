@@ -11,23 +11,34 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet"
     href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500&display=swap" />
-  <link rel="stylesheet" href="/static/styles.css?v=2.1.0" />
-</head>
+  <link rel="stylesheet" href="/static/styles.css?v=3.0.0" />
+  <style>
+    .home { max-width: 1040px; margin: 0 auto; padding: 32px 20px 56px; }
+    .home h2 { font-family: var(--font-head); font-size: 22px; margin: 40px 0 16px; }
+    .cards { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+    .home .input-panel-card { margin-bottom: 0; gap: 8px; }
+    .home h3 { font-family: var(--font-head); font-size: 16px; }
+    .home .hero { border-radius: var(--radius-lg); padding: 64px 48px; }
+    .home .audit-card { color: var(--on-surface); }
+    @media (max-width: 800px) { .home .hero { grid-template-columns: 1fr; padding: 36px 22px; } .home .hero h1 { font-size: 36px; } }
+    .home-foot { margin-top: 40px; font-size: 13px; color: var(--on-surface-var); }
+    .home-foot a { color: inherit; }
+  </style></head>
 
 <body>
 
   <!-- TOP NAVIGATION -->
   <nav class="top-nav" role="navigation" aria-label="Main navigation">
-    <a class="nav-brand" href="/" style="text-decoration:none;color:inherit">ChemShield AI</a>
+    <a class="nav-brand" id="nav-home" href="/" style="text-decoration:none;color:inherit">ChemShield AI</a>
     <div class="nav-links" role="tablist">
-      <button class="nav-link active" id="nav-audit" data-section="audit" role="tab" aria-selected="true"
+      <button class="nav-link" id="nav-audit" data-section="audit" role="tab" aria-selected="false"
         aria-controls="section-audit" title="Run OSHA compliance checks on your formulation">Compliance Audit</button>
       <button class="nav-link" id="nav-sds" data-section="sds" role="tab" aria-selected="false"
         aria-controls="section-sds" title="Generate a 16 section GHS Safety Data Sheet document">GHS SDS</button>
       <button class="nav-link" id="nav-trace" data-section="trace" role="tab" aria-selected="false"
         aria-controls="section-trace" title="See exactly what each AI agent did, step by step">Agent Trace</button>
       <button class="nav-link" id="nav-copilot" data-section="copilot" role="tab" aria-selected="false"
-        aria-controls="section-copilot" title="Ask the AI safety expert anything about your chemicals">Safety Copilot</button>
+        aria-controls="section-copilot" title="Ask the AI safety expert anything about your chemicals">Safety Chat</button>
     </div>
     <button class="btn-pill-primary" id="global-run-btn" aria-label="Run safety audit">
       Run Audit <span class="arrow-icon">&#8594;</span>
@@ -36,7 +47,40 @@
 
   <!-- MAIN CONTENT CONTAINER WITH RIGHT SIDEBAR -->
   <main class="main-content blueprint-bg" role="main">
-    <div class="app-layout">
+    <div class="home" id="home-view">
+      <div class="hero">
+        <div class="hero-left">
+          <h1>Check a chemical mix before you make it</h1>
+          <p class="hero-desc">Describe your formulation in plain words. ChemShield compares it with exposure limits and container temperature ratings, explains what is wrong and drafts a safety data sheet.</p>
+        </div>
+        <div class="hero-right">
+          <div class="audit-card">
+            <div class="audit-card-header"><span class="audit-card-title">Example</span><span class="status-chip chip-REJECTED">Rejected</span></div>
+            <p>"Mix 94% water and 6% benzene. Heat to 120°C in a soda lime glass beaker."</p>
+            <p>Benzene is far above its limit, it boils below 120°C and the beaker is rated for 100°C.</p>
+          </div>
+        </div>
+      </div>
+      <h2>How it works</h2>
+    <div class="cards">
+      <div class="input-panel-card"><h3>1. It reads your note</h3><p>A language model picks out the chemicals, amounts, containers and temperatures.</p></div>
+      <div class="input-panel-card"><h3>2. An agent investigates</h3><p>It chooses which checks to run, reads the results and can test a safer option.</p></div>
+      <div class="input-panel-card"><h3>3. Fixed rules decide</h3><p>The pass or fail verdict comes from code, so the model cannot approve something unsafe on its own.</p></div>
+    </div>
+
+    <h2>What you get</h2>
+    <div class="cards">
+      <div class="input-panel-card"><h3>Verdict with reasons</h3><p>Approved, rejected or needs review, with the limit behind each finding.</p></div>
+      <div class="input-panel-card"><h3>Draft safety data sheet</h3><p>All 16 sections, with a PDF download.</p></div>
+      <div class="input-panel-card"><h3>Chat</h3><p>Ask follow up questions about the chemicals you checked.</p></div>
+    </div>
+
+    <h2>Good to know</h2>
+    <p>This is a portfolio project. Its reports and data sheets are drafts that a qualified safety professional must review. An audit takes about 45 seconds and usage is limited.</p>
+      <p class="home-foot">Built by Anuj Kondawar. <a href="https://github.com/anujkdotexe/Chemshield_AI">Source code</a> · <a href="https://www.anujkdotexe.in">Portfolio</a></p>
+    </div>
+
+    <div class="app-layout hidden">
 
       <!-- LEFT COLUMN: MAIN WORKSPACE -->
       <div class="app-main-column">
@@ -164,7 +208,7 @@
             <div class="metric-card" title="How many times the SDS document was re-generated to pass the 9-point reflection audit">
               <div class="metric-label">Reflection</div>
               <div class="metric-value" id="mv-reflect">--</div>
-              <div class="metric-sub">Self-correction loops completed</div>
+              <div class="metric-sub">Rewrites needed</div>
             </div>
           </div>
 
@@ -200,16 +244,7 @@
               <span class="legend-item"><span class="legend-dot cache"></span> Cache</span>
             </div>
 
-            <!-- AUDIT EVALUATION METRICS BAR -->
-            <div class="panel-eval-bar" id="audit-eval-bar">
-              <div class="eval-bar-title">Evaluation Metrics</div>
-              <div class="eval-bar-items">
-                <div class="eval-item"><span>Total Latency:</span> <strong id="eval-audit-latency">--</strong></div>
-                <div class="eval-item"><span>RAG Relevancy:</span> <strong id="eval-audit-rag">--</strong></div>
-                <div class="eval-item"><span>Tool Success:</span> <strong id="eval-audit-tools">--</strong></div>
-                <div class="eval-item"><span>Instruction Score:</span> <strong id="eval-audit-score">100%</strong></div>
-              </div>
-            </div>
+            
           </div>
         </section>
 
@@ -249,7 +284,7 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13">
                   <path d="M9 11l3 3L22 4"/>
                 </svg>
-                9-Point Reflection Audit
+                Checked on 9 points
               </div>
             </div>
 
@@ -267,7 +302,7 @@
               <div class="metric-card" title="Number of times the SDS was re-authored to pass the reflection quality checks">
                 <div class="metric-label">Iterations</div>
                 <div class="metric-value" id="sds-mv-iters">--</div>
-                <div class="metric-sub">Self-correction loops</div>
+                <div class="metric-sub">Rewrites needed</div>
               </div>
             </div>
 
@@ -275,16 +310,7 @@
               <p class="empty-state">Run an audit to generate a GHS compliant SDS document, or click <strong>Generate SDS</strong> in the input panel.</p>
             </div>
 
-            <!-- SDS EVALUATION METRICS BAR -->
-            <div class="panel-eval-bar" id="sds-eval-bar">
-              <div class="eval-bar-title">Evaluation Metrics</div>
-              <div class="eval-bar-items">
-                <div class="eval-item"><span>GHS Sections:</span> <strong id="eval-sds-sections">16 / 16</strong></div>
-                <div class="eval-item"><span>Reflection Audit:</span> <strong id="eval-sds-reflect">PASSED</strong></div>
-                <div class="eval-item"><span>Signal Word Precision:</span> <strong id="eval-sds-precision">100%</strong></div>
-                <div class="eval-item"><span>Authoring Latency:</span> <strong id="eval-sds-latency">--</strong></div>
-              </div>
-            </div>
+            
           </div>
         </section>
 
@@ -306,7 +332,7 @@
 
             <div class="trace-help-text">
               This trace shows the exact sequence of AI agent actions taken. Each step shows which agent ran,
-              what action it took, what it found, how long it took, and whether it was chosen autonomously
+              what action it took, what it found, how long it took, and whether it was chosen
               by the AI (<em>model selected</em>) or enforced by the safety guardrail (<em>guardrail override</em>).
             </div>
 
@@ -349,10 +375,10 @@
                     <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
                   </svg>
                 </span>
-                Safety Copilot
+                Safety Chat
               </span>
               <span class="status-chip chip-NEUTRAL"
-                title="Answers are grounded in OSHA regulations from the vector database and live web search, not generic AI responses">RAG + Web Search</span>
+                title="Answers are grounded in OSHA regulations from the vector database and live web search, not generic AI responses">Uses OSHA data and web search</span>
             </div>
 
             <div id="context-banner" class="context-banner hidden">
@@ -375,7 +401,7 @@
             <div class="chat-area" id="chat-box" aria-live="polite" aria-label="Copilot chat messages">
               <div class="chat-msg bot">
                 <div class="chat-bubble">
-                  Hello. I am your lab safety copilot, grounded in OSHA regulations, GHS standards, and PubChem chemical data.<br><br>
+                  Hello. I help with lab safety, and I use OSHA regulations, GHS standards and PubChem data.<br><br>
                   You can ask me about:<br>
                   &bull; Exposure limits (PEL, STEL, ceiling values)<br>
                   &bull; Chemical hazard classifications (GHS, IARC carcinogen status)<br>
@@ -529,7 +555,7 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=2.1.0"></script>
+  <script src="/static/app.js?v=3.0.0"></script>
 </body>
 
 </html>
