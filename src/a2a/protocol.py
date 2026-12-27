@@ -46,12 +46,12 @@ class A2AAgentCard(BaseModel):
         default_factory=lambda: {
             "type": "object",
             "properties": {
-                "text": {"type": "string", "description": "Formulation recipe or raw notes"},
-                "intent": {"type": "string", "enum": ["audit", "sds", "full"]},
+                "user_input": {"type": "string", "description": "Formulation recipe or raw notes", "maxLength": 2000},
+                "intent": {"type": "string", "enum": ["audit", "sds", "full", "audit_and_sds"]},
                 "region": {"type": "string", "default": "US"},
                 "language": {"type": "string", "default": "en"},
             },
-            "required": ["text"],
+            "required": ["user_input"],
         }
     )
     tools: list[str] = Field(default_factory=lambda: list(TOOLS))

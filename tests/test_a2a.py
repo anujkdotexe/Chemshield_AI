@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, patch
 
 from fastapi.testclient import TestClient
 
+from src.a2a.protocol import A2ARequest
 from src.api import limits, server
 from src.core.models import (
     AgentRunResult,
@@ -39,6 +40,11 @@ class TestA2A(unittest.TestCase):
 
     def test_card(self):
         self.assertEqual(self.client.get("/api/v1/a2a/card").json()["agent_id"], "chemshield-ai")
+
+    def test_card_schema_matches_the_request(self):
+        schema = self.client.get("/api/v1/a2a/card").json()["input_schema"]
+        self.assertLessEqual(set(schema["properties"]), set(A2ARequest.model_fields))
+        self.assertEqual(schema["required"], ["user_input"])
 
     def test_task(self):
         with patch("src.a2a.server.run_supervisor", AsyncMock(return_value=_result())):
