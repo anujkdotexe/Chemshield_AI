@@ -40,7 +40,7 @@ async def run_intelligence_agent(state: AgentState) -> AgentState:
     # Step 4: Record execution trace for UI streaming and auditing
     state.add_trace(
         agent="IntelligenceAgent",
-        action=f"PubChem REST API Query ({len(chem_names)} chemicals)",
+        action="Look up chemical data",
         observation=f"Found PubChem records: {found_cids}",
         duration_ms=duration,
         status="success"

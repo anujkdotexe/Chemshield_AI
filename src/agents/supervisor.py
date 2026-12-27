@@ -288,7 +288,7 @@ async def run_supervisor(
     state.add_trace(
         agent="Supervisor",
         action="Read your note",
-        observation=f"Found {len(state.chemicals)} chemicals and {len(state.hardware)} pieces of equipment.",
+        observation=f"Chemicals found: {len(state.chemicals)}. Equipment found: {len(state.hardware)}.",
         duration_ms=int((time.time() - start_time) * 1000),
         status="success"
     )
